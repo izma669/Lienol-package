@@ -51,7 +51,8 @@ f.submit = false
 f.description = "显示 strongSwan 当前的 IKEv1 / IKEv2 在线连接（数据来自 ipsec statusall）"
 
 if #sas == 0 then
-	local d = f:section(DummyValue, "_none", "IPSec 在线用户")
+	local sec = f:section(SimpleSection, "_none", "IPSec 在线用户")
+	local d = sec:option(DummyValue, "_msg", "")
 	d.rawhtml = true
 	d.cfgvalue = function()
 		return "<em>当前没有在线的 IPSec 用户</em>"
