@@ -245,7 +245,7 @@ start() {
 		  leftauth=psk
 		  rightauth=psk
 		  leftsubnet=0.0.0.0/0,::/0
-		  rightsubnet=0.0.0.0/0,::/0
+		  rightsubnet=${vt_clientip},${ipv6_clientip}
 		  rightsourceip=${vt_clientip},${ipv6_clientip}
 		  rightdns=${vt_gateway}${ipv6_dns:+,${ipv6_dns}}
 		  ike=aes128-sha256-modp2048,aes128-sha1-modp2048
