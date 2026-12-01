@@ -12,6 +12,7 @@ function index()
 	entry({"admin", "vpn", "ipsec-server", "users"}, cbi("ipsec-server/users"), _("Users Manager"), 20).leaf = true
 	entry({"admin", "vpn", "ipsec-server", "l2tp_user"}, cbi("ipsec-server/l2tp_user")).leaf = true
 	entry({"admin", "vpn", "ipsec-server", "online"}, cbi("ipsec-server/online"), _("L2TP Online Users"), 30).leaf = true
+	entry({"admin", "vpn", "ipsec-server", "online_ike"}, cbi("ipsec-server/online_ike"), "IPSec 在线用户", 30).leaf = true
 	entry({"admin", "vpn", "ipsec-server", "status"}, call("act_status")).leaf = true
 end
 
