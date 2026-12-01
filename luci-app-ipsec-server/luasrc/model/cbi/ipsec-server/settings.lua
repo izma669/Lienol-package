@@ -12,10 +12,15 @@ o.cfgvalue = function(t, n)
 	return '<font class="ipsec-server_status"></font>'
 end
 
-enabled = s:option(Flag, "enabled", translate("Enable"))
-enabled.description = translate("Use a client that supports IPSec Xauth PSK (iOS or Android) to connect to this server.")
+enabled = s:option(Flag, "enabled", "开启 IPsec 服务")
+enabled.description = "启动/停止整个 IPsec 服务（IKEv1、IKEv2、L2TP 的总开关）。"
 enabled.default = 0
 enabled.rmempty = false
+
+o = s:option(Flag, "ikev1_enable", "启用 IKEv1（Xauth PSK）")
+o.description = "IKEv1 是经典 IPSec 协议，iOS/Android 内置 VPN 客户端使用；IPv6 需要 IKEv2 协议，要用 IPv6 时请同时勾选下方「启用 IKEv2」。"
+o.default = 1
+o.rmempty = false
 
 clientip = s:option(Value, "clientip", translate("VPN Client IP"))
 clientip.description = translate("VPN Client reserved started IP addresses with the same subnet mask, such as: 192.168.100.10/24")
@@ -26,6 +31,35 @@ clientip.rmempty = false
 secret = s:option(Value, "secret", translate("Secret Pre-Shared Key"))
 secret.password = true
 
+o = s:option(Flag, "ipv6_enable", "启用 IKEv2")
+o.description = "IKEv2 是新一代 IPSec 协议，可单独启用（不依赖 IKEv1）；勾选后生成一条 IKEv2 双栈连接，也是 IPv6 必须使用的协议。"
+o.default = 0
+o.rmempty = false
+
+o = s:option(Value, "ikev2_leftid", "IKEv2 服务器 ID（远程 ID）")
+o.description = "对应 iPhone 里的「远程 ID」。建议填服务端域名（如 vpn.example.com）：iPhone 的「服务器」和「远程 ID」都填同一个域名。留空时服务器身份为 IP，手机端需填服务器公网 IP。"
+o.datatype = "string"
+o.default = ""
+o.placeholder = "建议填域名，如 vpn.example.com"
+
+o = s:option(DummyValue, "_iphone_tip", " ")
+o.rawhtml = true
+o.cfgvalue = function(t, n)
+	return '<span style="color:#666;">iPhone 配置：类型 IKEv2；服务器 与 远程 ID 都填上面的域名；用户鉴定选「无」，关闭「使用证书」，密钥填上面的 PSK 密钥。</span>'
+end
+
+o = s:option(Value, "ipv6_clientip", "IPv6 客户端地址池")
+o.description = "留空自动：默认 fd00:100::/64（独立 ULA 地址池，不与 LAN 冲突，由隧道路由回来）。"
+o.datatype = "string"
+o.default = ""
+o.placeholder = "留空自动（fd00:100::/64）"
+
+o = s:option(Value, "ipv6_dns", "IPv6 DNS 服务器")
+o.description = "留空自动：使用路由器 LAN 的 IPv6 地址（dnsmasq 所在地址）。"
+o.datatype = "string"
+o.default = ""
+o.placeholder = "留空自动（路由器 LAN IPv6）"
+
 if sys.call("command -v xl2tpd > /dev/null") == 0 then
 	o = s:option(DummyValue, "l2tp_status", "L2TP " .. translate("Current Condition"))
 	o.rawhtml = true
@@ -33,8 +67,8 @@ if sys.call("command -v xl2tpd > /dev/null") == 0 then
 		return '<font class="l2tp_status"></font>'
 	end
 
-	o = s:option(Flag, "l2tp_enable", "L2TP " .. translate("Enable"))
-	o.description = translate("Use a client that supports L2TP over IPSec PSK to connect to this server.")
+	o = s:option(Flag, "l2tp_enable", "启用 L2TP")
+	o.description = "L2TP over IPsec 需要同时启用 IKEv1（因为它依赖 IKEv1 的 IPsec 传输模式）。"
 	o.default = 0
 	o.rmempty = false
 
@@ -51,13 +85,12 @@ if sys.call("command -v xl2tpd > /dev/null") == 0 then
 	o.default = "192.168.101.10-20"
 	o.placeholder = o.default
 
-	if sys.call("ls -L /usr/lib/ipsec/libipsec* 2>/dev/null >/dev/null") == 0 then 
+	if sys.call("ls -L /usr/lib/ipsec/libipsec* 2>/dev/null >/dev/null") == 0 then
 		o = s:option(DummyValue, "_o", " ")
 		o.rawhtml = true
 		o.cfgvalue = function(t, n)
 			return string.format('<a style="color: red">%s</a>', translate("L2TP/IPSec is not compatible with kernel-libipsec, which will disable this module."))
 		end
-		o:depends("l2tp_enable", true)
 	end
 end
 
