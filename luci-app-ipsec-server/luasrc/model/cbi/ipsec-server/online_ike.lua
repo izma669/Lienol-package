@@ -45,14 +45,20 @@ end
 
 local sas = parse_sas()
 
+local DESC = "显示 strongSwan 当前的 IKEv1 / IKEv2 在线连接（数据来自 ipsec statusall）"
+
 f = SimpleForm("ipsec_online")
 f.reset = false
 f.submit = false
-f.description = "显示 strongSwan 当前的 IKEv1 / IKEv2 在线连接（数据来自 ipsec statusall）"
+f.description = DESC
 
 if #sas == 0 then
-	local sec = f:section(SimpleSection)
-	sec.description = "<em>当前没有在线的 IPSec 用户</em>"
+	f.description = DESC ..
+		'<div style="margin:26px 0;padding:36px 16px;text-align:center;' ..
+		'background:#fafafa;border:1px dashed #d9d9d9;border-radius:8px;">' ..
+		'<div style="font-size:15px;color:#666;">当前没有在线的 IPSec 用户</div>' ..
+		'<div style="font-size:12px;color:#aaa;margin-top:8px;">' ..
+		'手机连上 VPN 后刷新本页即可看到</div></div>'
 else
 	local t = f:section(Table, sas, "IPSec 在线用户")
 	t:option(DummyValue, "name", "连接")
