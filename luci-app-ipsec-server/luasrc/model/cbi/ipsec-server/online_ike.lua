@@ -4,6 +4,29 @@ local function trim(s)
 	return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function fmt_bytes(n)
+	n = tonumber(n)
+	if not n then return "-" end
+	if n >= 1073741824 then return string.format("%.2f GB", n / 1073741824) end
+	if n >= 1048576 then return string.format("%.1f MB", n / 1048576) end
+	if n >= 1024 then return string.format("%.1f KB", n / 1024) end
+	return n .. " B"
+end
+
+local function fmt_since(s)
+	s = tostring(s or "")
+	local d = tonumber(s:match("(%d+)%s*day")) or 0
+	local h = tonumber(s:match("(%d+)%s*hour")) or 0
+	local m = tonumber(s:match("(%d+)%s*minute")) or 0
+	local sec = tonumber(s:match("(%d+)%s*second")) or 0
+	local total = d * 86400 + h * 3600 + m * 60 + sec
+	if total <= 0 then return s ~= "" and s or "-" end
+	if total < 60 then return total .. "秒" end
+	if d > 0 then return d .. "天" .. h .. "小时" end
+	if h > 0 then return h .. "小时" .. m .. "分" end
+	return m .. "分" .. sec .. "秒"
+end
+
 -- 解析 `ipsec statusall`，提取已建立的 IKEv1 / IKEv2 连接
 local function parse_sas()
 	local out = luci.sys.exec("ipsec statusall 2>/dev/null") or ""
@@ -14,7 +37,7 @@ local function parse_sas()
 			local s = {
 				name = name, inst = inst, since = rest,
 				proto = name:match("IKEv1") and "IKEv1" or "IKEv2",
-				user = "", remote = "", vip = "-", bytes = "-"
+				user = "", remote = "", vip = "-", bytes = "-", bi = nil, bo = nil
 			}
 			-- 格式: 本地地址[本地ID]...远端地址[远端ID]
 			local right = rest:match("%.%.%.(.+)$") or rest
@@ -28,17 +51,23 @@ local function parse_sas()
 			if s then
 				local bi = body:match("(%d+) bytes_i")
 				local bo = body:match("(%d+) bytes_o")
-				if bi then s.bytes = bi .. " / " .. (bo or "0") end
+				if bi then
+					s.bi = tonumber(bi)
+					s.bo = tonumber(bo) or 0
+				end
 				local ts = body:match("===%s*([^%s]+)")
 				if ts then s.vip = ts end
 			end
 		end
 	end
 	for _, s in ipairs(list) do
-		s.since = trim((s.since or ""):match("^(.-),") or s.since or "")
+		s.since = fmt_since(trim(s.since))
 		s.vip = (s.vip or ""):gsub("/32$", "")
 		if s.vip == "" then s.vip = "-" end
 		if s.user == "" then s.user = (s.remote ~= "" and s.remote) or "-" end
+		if s.bi then
+			s.bytes = fmt_bytes(s.bi) .. " / " .. fmt_bytes(s.bo)
+		end
 	end
 	return list
 end
@@ -67,7 +96,7 @@ else
 	t:option(DummyValue, "remote", "远端地址")
 	t:option(DummyValue, "vip", "虚拟 IP")
 	t:option(DummyValue, "since", "在线时长")
-	t:option(DummyValue, "bytes", "流量 入/出 (字节)")
+	t:option(DummyValue, "bytes", "流量 入/出")
 end
 
 return f
