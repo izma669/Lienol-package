@@ -38,9 +38,8 @@ o.rmempty = false
 
 o = s:option(Value, "ikev2_leftid", "IKEv2 服务器 ID（远程 ID）")
 o.description = '<span style="color:#c00;font-weight:bold;">必填</span><br/>' ..
-	"作用：IKEv2 身份标识（对应 iPhone 的「远程 ID」），只用于双方认证匹配，不参与连接地址解析，也不需要能解析或打开。" ..
-	"<br/>可填：合法域名（字母、数字、连字符、点；每段 1–63 字符，总长 ≤253；不能有空格、下划线、斜杠）；也可填 IPv4/IPv6 地址或邮箱格式。" ..
-	"<br/>规则：所有客户端（IPv4/IPv6）必须填同一个值。"
+	"作用：IKEv2 身份标识（对应 iPhone 的「远程 ID」），只用于双方认证匹配填相同值即可" ..
+	"<br/>可填：合法域名（字母、数字、连字符、点；每段 1–63 字符，总长 ≤253；不能有空格、下划线、斜杠）；也可填 IPv4/IPv6 地址或邮箱格式。"
 o.datatype = "string"
 o.rmempty = false
 o.default = ""
