@@ -37,10 +37,14 @@ o.default = 0
 o.rmempty = false
 
 o = s:option(Value, "ikev2_leftid", "IKEv2 服务器 ID（远程 ID）")
-o.description = "对应 iPhone 里的「远程 ID」。建议填服务端域名（如 vpn.example.com）：iPhone 的「服务器」和「远程 ID」都填同一个域名。留空时服务器身份为 IP，手机端需填服务器公网 IP。"
+o.description = "作用：IKEv2 身份标识（对应 iPhone 的「远程 ID」），只用于双方认证匹配，不参与连接地址解析，也不需要能解析或打开。" ..
+	"<br/>可填：合法域名（字母、数字、连字符、点；每段 1–63 字符，总长 ≤253；不能有空格、下划线、斜杠）；也可填 IPv4/IPv6 地址或邮箱格式。" ..
+	"<br/>规则：所有客户端（IPv4/IPv6）必须填同一个值；「服务器」才填实际连接地址（如 izma669.x3322.net 或 izma669.dynv6.net）。" ..
+	"<br/>例子1：izma669.dynv6.net（推荐，IPv4/IPv6 通用）；例子2：ikev2.izma669.net（中性身份，无需 DNS 记录）。" ..
+	"<br/>留空时服务器身份为 IP，手机端需填服务器公网 IP。"
 o.datatype = "string"
 o.default = ""
-o.placeholder = "建议填域名，如 vpn.example.com"
+o.placeholder = "izma669.dynv6.net"
 
 o = s:option(DummyValue, "_iphone_tip", " ")
 o.rawhtml = true
