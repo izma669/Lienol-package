@@ -266,15 +266,6 @@ function action_fx()
 	luci.http.write_json({ ok = true, pending = true })
 end
 
-function action_restart()
-	local sys = require "luci.sys"
-	sys.call("/etc/init.d/owntone restart >/dev/null 2>&1")
-	sys.call("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
-	sys.call("/etc/init.d/gmediarender restart >/dev/null 2>&1")
-	luci.http.prepare_content("application/json")
-	luci.http.write_json({ ok = true })
-end
-
 function action_mode()
 	local sys = require "luci.sys"
 	local id = luci.http.formvalue("id") or ""
@@ -392,7 +383,6 @@ function index()
 	entry({"admin", "services", "audiodsp", "input"}, call("action_input")).leaf = true
 	entry({"admin", "services", "audiodsp", "mode"}, call("action_mode")).leaf = true
 	entry({"admin", "services", "audiodsp", "fx"}, call("action_fx")).leaf = true
-	entry({"admin", "services", "audiodsp", "restart"}, call("action_restart")).leaf = true
 	entry({"admin", "services", "audiodsp", "route"}, call("action_route")).leaf = true
 	entry({"admin", "services", "audiodsp", "card"}, call("action_card")).leaf = true
 	entry({"admin", "services", "audiodsp", "volume"}, call("action_volume")).leaf = true
