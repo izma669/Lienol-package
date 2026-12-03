@@ -249,7 +249,10 @@ function action_status()
 	local cards = {}
 	local txt = sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
 	for num, name in txt:gmatch("(%d+)%s+%[([^%]]+)%]") do
-		cards[#cards + 1] = { num = tonumber(num), name = name:gsub("%s+$", "") }
+		name = name:gsub("%s+$", "")
+		if name ~= "Loopback" then
+			cards[#cards + 1] = { num = tonumber(num), name = name }
+		end
 	end
 
 	local card = current_card() or ""
@@ -402,9 +405,14 @@ end
 function action_card()
 	local sys = require "luci.sys"
 	local name = luci.http.formvalue("name") or ""
-	if name == "" then
+	if name == "" or name == "Loopback" then
 		local txt = sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
-		name = txt:match("%d+%s+%[([^%]]+)%]") or ""
+		local found = nil
+		for _, cname in txt:gmatch("%d+%s+%[([^%]]+)%]") do
+			cname = cname:gsub("%s+$", "")
+			if cname ~= "Loopback" then found = cname; break end
+		end
+		name = found or ""
 	end
 	if name == "" then
 		luci.http.prepare_content("application/json")

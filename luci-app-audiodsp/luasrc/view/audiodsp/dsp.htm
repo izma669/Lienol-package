@@ -292,6 +292,7 @@
 		var sel = document.getElementById('card_sel');
 		sel.innerHTML = '';
 		for (var i = 0; i < list.length; i++) {
+			if (list[i].name === 'Loopback') continue;
 			var o = document.createElement('option');
 			o.value = list[i].name;
 			o.textContent = list[i].num + ': ' + list[i].name + ' (hw:' + list[i].name + ',0)';
