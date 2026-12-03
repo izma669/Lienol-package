@@ -164,9 +164,20 @@ end
 
 local function current_card()
 	local fs = require "nixio.fs"
+	local c = cfg_get("card", "")
+	if c ~= "" and c ~= "Loopback" and c ~= "Headset" then return c end
 	local txt = fs.readfile(ASCONF) or ""
-	local c = txt:match('pcm%s+"hw:([^,]+),')
-	if c then cfg_set("card", c) end
+	for name in txt:gmatch('pcm%s+"hw:([^,]+),') do
+		if name ~= "Loopback" then c = name; break end
+	end
+	if c == "" or c == "Loopback" or c == "Headset" then
+		local cards = fs.readfile("/proc/asound/cards") or ""
+		for _, name in cards:gmatch("%d+%s+%[([^%]]+)%]") do
+			if name ~= "Loopback" then c = name; break end
+		end
+	end
+	if c == "" then c = "audio" end
+	cfg_set("card", c)
 	return c
 end
 
