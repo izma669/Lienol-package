@@ -4,6 +4,14 @@
 
 <%+header%>
 
+<style type="text/css">
+.mode-switch { display: inline-flex; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; }
+.mode-switch button { border: 0; border-right: 1px solid #ccc; background: #fff; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.mode-switch button:last-child { border-right: 0; }
+.mode-switch button.active { background: #2b7de9; color: #fff; }
+.mode-switch button:disabled { opacity: .6; cursor: default; }
+</style>
+
 <h2 name="content">音频处理 <span style="font-size:13px;color:#888;font-weight:normal;">audioDSP</span></h2>
 
 <div id="eq_missing" style="display:none;color:#c00;margin-bottom:10px;">
@@ -21,17 +29,15 @@
 			<tr>
 				<th style="text-align:left;">音源</th>
 				<th style="text-align:left;">接入 PCM</th>
-				<th style="text-align:left;">走线</th>
-				<th style="text-align:center;">直通</th>
 				<th style="text-align:left;">状态</th>
-				<th style="text-align:right;">开关</th>
+				<th style="text-align:left;">模式</th>
 			</tr>
 		</thead>
 		<tbody id="inputs"></tbody>
 	</table>
 	<div style="font-size:12px;color:#888;margin-top:6px;">
 		owntone 经 owntone_vol（独立音量）进入 DSP；AirPlay2 / GMediaRender 分别经 in_airplay / in_gmrender 进入 DSP。
-		勾选「直通」可让该路绕过 EQ，直接输出。
+		每路可选 DSP（走均衡器）、直通（绕过 EQ）、关闭（停止该服务）。
 	</div>
 </fieldset>
 
@@ -64,9 +70,6 @@
 		<input type="range" id="vol_hw" min="0" max="100" value="80" style="width:320px;vertical-align:middle;" />
 		<span id="vol_hw_v">80%</span>
 		<span id="vol_ctl" style="color:#888;font-size:12px;margin-left:8px;"></span>
-	</div>
-	<div style="font-size:12px;color:#888;margin-top:6px;">
-		owntone 的独立音量（owntone_vol）归它自己控制，这里只调硬件音量（主音量）。
 	</div>
 	<div style="margin-top:10px;">
 		<button type="button" class="cbi-button" id="btn_usb">恢复 USB 声卡（重新绑定驱动）</button>
@@ -148,47 +151,36 @@
 		for (var i = 0; i < list.length; i++) {
 			var it = list[i];
 			var tr = document.createElement('tr');
-			tr.innerHTML = '<td>' + it.name + '</td><td>' + it.pcm + '</td>' +
-				'<td style="color:' + (it.bypass ? '#c60' : '#080') + ';">' +
-				(it.bypass ? '直通' : 'DSP') + '</td>';
-			var tdRoute = document.createElement('td');
-			tdRoute.style.textAlign = 'center';
-			var cb = document.createElement('input');
-			cb.type = 'checkbox';
-			cb.checked = !!it.bypass;
-			cb.title = '勾选后该输入绕过 DSP（直通输出）';
-			cb.onchange = function(it){
-				return function(){
-					cb.disabled = true;
-					post('<%=url("admin/services/audiodsp/route")%>',
-						'id=' + encodeURIComponent(it.id) + '&bypass=' + (cb.checked ? '1' : '0'),
-						function(){ cb.disabled = false; loadStatus(); });
-				};
-			}(it);
-			tdRoute.appendChild(cb);
-			tr.appendChild(tdRoute);
+			tr.innerHTML = '<td>' + it.name + '</td><td>' + it.pcm + '</td>';
 
 			var tdState = document.createElement('td');
 			tdState.style.color = it.running ? '#080' : '#999';
 			tdState.textContent = it.running ? '运行中' : '已停止';
 			tr.appendChild(tdState);
 
-			var td = document.createElement('td');
-			td.style.textAlign = 'right';
-			var b = document.createElement('button');
-			b.type = 'button';
-			b.className = 'cbi-button';
-			b.textContent = it.running ? '关闭' : '开启';
-			b.onclick = function(it){
-				return function(){
-					b.disabled = true;
-					post('<%=url("admin/services/audiodsp/input")%>',
-						'id=' + encodeURIComponent(it.id) + '&on=' + (it.running ? '0' : '1'),
-						function(){ b.disabled = false; loadStatus(); });
-				};
-			}(it);
-			td.appendChild(b);
-			tr.appendChild(td);
+			var mode = it.mode || (it.running ? (it.bypass ? 'bypass' : 'dsp') : 'off');
+			var tdMode = document.createElement('td');
+			var wrap = document.createElement('div');
+			wrap.className = 'mode-switch';
+			var opts = [['dsp', 'DSP'], ['bypass', '直通'], ['off', '关闭']];
+			for (var j = 0; j < opts.length; j++) {
+				var b = document.createElement('button');
+				b.type = 'button';
+				b.textContent = opts[j][1];
+				if (mode === opts[j][0]) b.className = 'active';
+				b.onclick = function(it, val, btn){
+					return function(){
+						var btns = btn.parentNode.getElementsByTagName('button');
+						for (var k = 0; k < btns.length; k++) btns[k].disabled = true;
+						post('<%=url("admin/services/audiodsp/mode")%>',
+							'id=' + encodeURIComponent(it.id) + '&mode=' + val,
+							function(){ loadStatus(); });
+					};
+				}(it, opts[j][0], b);
+				wrap.appendChild(b);
+			}
+			tdMode.appendChild(wrap);
+			tr.appendChild(tdMode);
 			inputsBox.appendChild(tr);
 		}
 	}

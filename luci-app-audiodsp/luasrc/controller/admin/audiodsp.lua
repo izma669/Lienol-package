@@ -160,6 +160,7 @@ function action_status()
 		inputs[#inputs + 1] = {
 			id = it.id, name = it.name, pcm = it.pcm,
 			route = it.route, bypass = f[it.key], running = st.running,
+			mode = st.running and (f[it.key] and "bypass" or "dsp") or "off",
 		}
 	end
 
@@ -211,6 +212,36 @@ function action_apply()
 	end
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({ ok = true })
+end
+
+function action_mode()
+	local sys = require "luci.sys"
+	local id = luci.http.formvalue("id") or ""
+	local mode = luci.http.formvalue("mode") or ""
+	local found = nil
+	for _, it in ipairs(INPUTS) do
+		if it.id == id then found = it end
+	end
+	if not found or (mode ~= "dsp" and mode ~= "bypass" and mode ~= "off") then
+		luci.http.prepare_content("application/json")
+		luci.http.write_json({ ok = false, error = "bad request" })
+		return
+	end
+	if mode == "off" then
+		sys.call("/etc/init.d/" .. id .. " stop >/dev/null 2>&1")
+	else
+		cfg_set(found.key, mode == "bypass" and "1" or "0")
+		regenerate()
+		sys.call("/etc/init.d/" .. id .. " restart >/dev/null 2>&1")
+	end
+	sys.call("sleep 1")
+	local st = service_state(id)
+	local f = flags()
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({
+		ok = true, running = st.running,
+		mode = st.running and (f[found.key] and "bypass" or "dsp") or "off",
+	})
 end
 
 function action_input()
@@ -303,6 +334,7 @@ function index()
 	entry({"admin", "services", "audiodsp", "status"}, call("action_status")).leaf = true
 	entry({"admin", "services", "audiodsp", "apply"}, call("action_apply")).leaf = true
 	entry({"admin", "services", "audiodsp", "input"}, call("action_input")).leaf = true
+	entry({"admin", "services", "audiodsp", "mode"}, call("action_mode")).leaf = true
 	entry({"admin", "services", "audiodsp", "route"}, call("action_route")).leaf = true
 	entry({"admin", "services", "audiodsp", "card"}, call("action_card")).leaf = true
 	entry({"admin", "services", "audiodsp", "volume"}, call("action_volume")).leaf = true
