@@ -543,8 +543,8 @@ pcm.!default {
 pcm.eq {
     type equal
     controls "/etc/alsaequal.bin"
-    library "/usr/lib/ladspa/eq10.so"
-    module "eq10"
+    library "/usr/lib/ladspa/caps.so"
+    module "Eq10"
     slave.pcm "eqout"
 }
 
@@ -594,8 +594,8 @@ ctl.!default {
 ctl.equal {
     type equal
     controls "/etc/alsaequal.bin"
-    library "/usr/lib/ladspa/eq10.so"
-    module "eq10"
+    library "/usr/lib/ladspa/caps.so"
+    module "Eq10"
 }
 ]], card_name, card_name, card_name, card_name)
 
