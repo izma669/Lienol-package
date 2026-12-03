@@ -8,4 +8,3 @@ config audioeq
 	option mode_airplay 'dsp'
 	option mode_gmrender 'dsp'
 	option fx_saturate '0'
-	option fx_tonestack '0'

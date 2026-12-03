@@ -45,7 +45,6 @@ local function flags()
 		mode_gmrender = input_mode("gmrender", "bypass_gmrender"),
 		fx_compress = cfg_get("fx_compress", "0") == "1",
 		fx_saturate = cfg_get("fx_saturate", "0") == "1",
-		fx_tonestack = cfg_get("fx_tonestack", "0") == "1",
 		fx_reverb = cfg_get("fx_reverb", "0") == "1",
 		fx_wider = cfg_get("fx_wider", "0") == "1",
 	}
@@ -86,16 +85,9 @@ pcm.fx_compress {
     controls "/etc/alsaequal_compress.bin"
     library "/usr/lib/ladspa/caps.so"
     module "Compress"
-    slave.pcm "fx_tonestack"
-}
-
-pcm.fx_tonestack {
-    type equal
-    controls "/etc/alsaequal_tonestack.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "ToneStack"
     slave.pcm "eqout"
 }
+
 
 pcm.eqout {
     type plug
@@ -175,12 +167,6 @@ ctl.fx_compress {
     module "Compress"
 }
 
-ctl.fx_tonestack {
-    type equal
-    controls "/etc/alsaequal_tonestack.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "ToneStack"
-}
 ]], card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender),
    card, card, card)
 end
@@ -261,7 +247,7 @@ function action_status()
 		eq = eq and true or false, eq_ready = eq_ready,
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands,
-		fx = { compress = f.fx_compress, saturate = f.fx_saturate, tonestack = f.fx_tonestack },
+		fx = { compress = f.fx_compress, saturate = f.fx_saturate },
 	})
 end
 
@@ -283,14 +269,11 @@ local function fx_apply()
 	sys.exec("aplay -D eq /dev/zero -d 1 >/dev/null 2>&1")
 	sys.exec("amixer -D fx_compress sset '03. strength' " .. (f.fx_compress and "50" or "0") .. " >/dev/null 2>&1")
 	sys.exec("amixer -D fx_saturate sset '00. mode' " .. (f.fx_saturate and "1" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_saturate sset '01. gain (dB)' " .. (f.fx_saturate and "28" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_tonestack sset '01. bass' " .. (f.fx_tonestack and "55" or "50") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_tonestack sset '02. mid' " .. (f.fx_tonestack and "45" or "50") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_tonestack sset '03. treble' " .. (f.fx_tonestack and "55" or "50") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_saturate sset '01. gain (dB)' " .. (f.fx_saturate and "32" or "0") .. " >/dev/null 2>&1")
 end
 
 function action_fx()
-	for _, k in ipairs({ "fx_compress", "fx_saturate", "fx_tonestack" }) do
+	for _, k in ipairs({ "fx_compress", "fx_saturate" }) do
 		cfg_set(k, luci.http.formvalue(k) == "1" and "1" or "0")
 	end
 	fx_apply()

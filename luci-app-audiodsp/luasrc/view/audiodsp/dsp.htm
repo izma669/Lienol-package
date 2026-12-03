@@ -62,14 +62,13 @@
 	<div style="display:flex;flex-wrap:wrap;gap:18px;padding:4px 0;">
 		<label><input type="checkbox" id="fx_compress" /> 压缩（Compress）</label>
 		<label><input type="checkbox" id="fx_saturate" /> 暖声（Saturate）</label>
-		<label><input type="checkbox" id="fx_tonestack" /> 音色（ToneStack）</label>
 	</div>
 	<div style="margin-top:8px;">
 		<button type="button" class="cbi-button cbi-button-apply" id="btn_fx">应用效果</button>
 		<span id="fx_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
 	<div style="font-size:12px;color:#888;margin-top:6px;">
-		压缩 / 暖声 / 音色常驻链路，开关通过 ALSA 参数实时生效，不重启任何音频服务。
+		压缩 / 暖声常驻链路，开关通过 ALSA 参数实时生效，不重启任何音频服务。
 	</div>
 </fieldset>
 
@@ -234,7 +233,7 @@
 			if (r.bands && r.bands.length === bandInputs.length) setBands(r.bands);
 			renderInputs(r.inputs || []);
 			renderCards(r.cards || [], r.card || '');
-			['compress','saturate','tonestack'].forEach(function(k){
+			['compress','saturate'].forEach(function(k){
 				var cb = document.getElementById('fx_' + k);
 				if (cb) cb.checked = !!(r.fx && r.fx[k]);
 			});
@@ -281,7 +280,7 @@
 	document.getElementById('btn_fx').onclick = function(){
 		var msg = document.getElementById('fx_msg');
 		var body = '';
-		['compress','saturate','tonestack'].forEach(function(k){
+		['compress','saturate'].forEach(function(k){
 			var cb = document.getElementById('fx_' + k);
 			body += (body ? '&' : '') + 'fx_' + k + '=' + (cb && cb.checked ? '1' : '0');
 		});
