@@ -270,7 +270,10 @@ local function fx_apply()
 	local f = flags()
 	-- 先打开一次链路，确保各个 controls 文件已创建
 	sys.exec("aplay -D eq /dev/zero -d 1 >/dev/null 2>&1")
-	sys.exec("amixer -D fx_chorus sset '03. blend' " .. (f.fx_chorus and "50" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_chorus sset '04. feedforward' " .. (f.fx_chorus and "50" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_chorus sset '05. feedback' " .. (f.fx_chorus and "30" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_chorus sset '01. width (ms)' " .. (f.fx_chorus and "100" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_chorus sset '02. rate (Hz)' " .. (f.fx_chorus and "80" or "0") .. " >/dev/null 2>&1")
 	sys.exec("amixer -D fx_compress sset '03. strength' " .. (f.fx_compress and "50" or "0") .. " >/dev/null 2>&1")
 	end
 
