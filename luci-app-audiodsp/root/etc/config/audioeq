@@ -3,3 +3,7 @@ config audioeq
 	option bypass_owntone '0'
 	option bypass_airplay '0'
 	option bypass_gmrender '0'
+	option fx_chorus '0'
+	option fx_compress '0'
+	option fx_reverb '0'
+	option fx_wider '0'

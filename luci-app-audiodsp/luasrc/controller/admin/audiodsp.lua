@@ -34,6 +34,10 @@ local function flags()
 		bypass_owntone = cfg_get("bypass_owntone", "0") == "1",
 		bypass_airplay = cfg_get("bypass_airplay", "0") == "1",
 		bypass_gmrender = cfg_get("bypass_gmrender", "0") == "1",
+		fx_chorus = cfg_get("fx_chorus", "0") == "1",
+		fx_compress = cfg_get("fx_compress", "0") == "1",
+		fx_reverb = cfg_get("fx_reverb", "0") == "1",
+		fx_wider = cfg_get("fx_wider", "0") == "1",
 	}
 end
 
@@ -41,7 +45,15 @@ local function asound_template(card, f)
 	local function route(bypass)
 		return bypass and "dmixer" or "eq"
 	end
-	return string.format([[defaults.pcm.dmix.rate 44100
+
+	local fx = {}
+	if f.fx_chorus then fx[#fx + 1] = { name = "fx_chorus", module = "ChorusI", ctl = "/etc/alsaequal_chorus.bin" } end
+	if f.fx_compress then fx[#fx + 1] = { name = "fx_compress", module = "Compress", ctl = "/etc/alsaequal_compress.bin" } end
+	if f.fx_reverb then fx[#fx + 1] = { name = "fx_reverb", module = "Scape", ctl = "/etc/alsaequal_reverb.bin" } end
+	if f.fx_wider then fx[#fx + 1] = { name = "fx_wider", module = "Wider", ctl = "/etc/alsaequal_wider.bin" } end
+
+	local eq_slave = (#fx > 0) and fx[1].name or "eqout"
+	local out = string.format([[defaults.pcm.dmix.rate 44100
 defaults.pcm.dmix.format S16_LE
 
 pcm.!default {
@@ -54,7 +66,7 @@ pcm.eq {
     controls "/etc/alsaequal.bin"
     library "/usr/lib/ladspa/caps.so"
     module "Eq10"
-    slave.pcm "eqout"
+    slave.pcm "%s"
 }
 
 pcm.eqout {
@@ -119,8 +131,24 @@ ctl.equal {
     library "/usr/lib/ladspa/caps.so"
     module "Eq10"
 }
-]], card, route(f.bypass_owntone), route(f.bypass_airplay), route(f.bypass_gmrender),
+]], eq_slave, card, route(f.bypass_owntone), route(f.bypass_airplay), route(f.bypass_gmrender),
    card, card, card)
+
+	for i, e in ipairs(fx) do
+		local nxt = (i < #fx) and fx[i + 1].name or "eqout"
+		out = out .. string.format([[
+
+pcm.%s {
+    type equal
+    controls "%s"
+    library "/usr/lib/ladspa/caps.so"
+    module "%s"
+    slave.pcm "%s"
+}
+]], e.name, e.ctl, e.module, nxt)
+	end
+
+	return out
 end
 
 local function regenerate()
@@ -199,6 +227,7 @@ function action_status()
 		eq = eq and true or false, eq_ready = eq_ready,
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands,
+		fx = { chorus = f.fx_chorus, compress = f.fx_compress, reverb = f.fx_reverb, wider = f.fx_wider },
 	})
 end
 
@@ -210,6 +239,19 @@ function action_apply()
 			sys.call("amixer -q -D equal sset '" .. name .. "' " .. math.floor(v) .. " 2>/dev/null")
 		end
 	end
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({ ok = true })
+end
+
+function action_fx()
+	for _, k in ipairs({ "fx_chorus", "fx_compress", "fx_reverb", "fx_wider" }) do
+		cfg_set(k, luci.http.formvalue(k) == "1" and "1" or "0")
+	end
+	regenerate()
+	local sys = require "luci.sys"
+	sys.call("/etc/init.d/owntone restart >/dev/null 2>&1")
+	sys.call("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
+	sys.call("/etc/init.d/gmediarender restart >/dev/null 2>&1")
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({ ok = true })
 end
@@ -335,6 +377,7 @@ function index()
 	entry({"admin", "services", "audiodsp", "apply"}, call("action_apply")).leaf = true
 	entry({"admin", "services", "audiodsp", "input"}, call("action_input")).leaf = true
 	entry({"admin", "services", "audiodsp", "mode"}, call("action_mode")).leaf = true
+	entry({"admin", "services", "audiodsp", "fx"}, call("action_fx")).leaf = true
 	entry({"admin", "services", "audiodsp", "route"}, call("action_route")).leaf = true
 	entry({"admin", "services", "audiodsp", "card"}, call("action_card")).leaf = true
 	entry({"admin", "services", "audiodsp", "volume"}, call("action_volume")).leaf = true
