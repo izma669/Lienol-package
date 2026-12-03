@@ -56,14 +56,7 @@ local function asound_template(card, f)
 		return (mode == "bypass") and "dmixer" or "eq"
 	end
 
-	local fx = {}
-	if f.fx_chorus then fx[#fx + 1] = { name = "fx_chorus", module = "ChorusI", ctl = "/etc/alsaequal_chorus.bin" } end
-	if f.fx_compress then fx[#fx + 1] = { name = "fx_compress", module = "Compress", ctl = "/etc/alsaequal_compress.bin" } end
-	if f.fx_reverb then fx[#fx + 1] = { name = "fx_reverb", module = "Scape", ctl = "/etc/alsaequal_reverb.bin" } end
-	if f.fx_wider then fx[#fx + 1] = { name = "fx_wider", module = "Wider", ctl = "/etc/alsaequal_wider.bin" } end
-
-	local eq_slave = (#fx > 0) and fx[1].name or "eqout"
-	local out = string.format([[defaults.pcm.dmix.rate 44100
+	return string.format([[defaults.pcm.dmix.rate 44100
 defaults.pcm.dmix.format S16_LE
 
 pcm.!default {
@@ -76,7 +69,40 @@ pcm.eq {
     controls "/etc/alsaequal.bin"
     library "/usr/lib/ladspa/caps.so"
     module "Eq10"
-    slave.pcm "%s"
+    slave.pcm "fx_chorus"
+}
+
+# 效果器常驻链路，开关只改下面的 mixer 参数，不重写配置、不重启
+pcm.fx_chorus {
+    type equal
+    controls "/etc/alsaequal_chorus.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "ChorusI"
+    slave.pcm "fx_compress"
+}
+
+pcm.fx_compress {
+    type equal
+    controls "/etc/alsaequal_compress.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "Compress"
+    slave.pcm "fx_reverb"
+}
+
+pcm.fx_reverb {
+    type equal
+    controls "/etc/alsaequal_reverb.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "Scape"
+    slave.pcm "fx_wider"
+}
+
+pcm.fx_wider {
+    type equal
+    controls "/etc/alsaequal_wider.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "Wider"
+    slave.pcm "eqout"
 }
 
 pcm.eqout {
@@ -145,24 +171,36 @@ ctl.equal {
     library "/usr/lib/ladspa/caps.so"
     module "Eq10"
 }
-]], eq_slave, card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender),
-   card, card, card)
 
-	for i, e in ipairs(fx) do
-		local nxt = (i < #fx) and fx[i + 1].name or "eqout"
-		out = out .. string.format([[
-
-pcm.%s {
+ctl.fx_chorus {
     type equal
-    controls "%s"
+    controls "/etc/alsaequal_chorus.bin"
     library "/usr/lib/ladspa/caps.so"
-    module "%s"
-    slave.pcm "%s"
+    module "ChorusI"
 }
-]], e.name, e.ctl, e.module, nxt)
-	end
 
-	return out
+ctl.fx_compress {
+    type equal
+    controls "/etc/alsaequal_compress.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "Compress"
+}
+
+ctl.fx_reverb {
+    type equal
+    controls "/etc/alsaequal_reverb.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "Scape"
+}
+
+ctl.fx_wider {
+    type equal
+    controls "/etc/alsaequal_wider.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "Wider"
+}
+]], card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender),
+   card, card, card)
 end
 
 local function regenerate()
@@ -257,13 +295,24 @@ function action_apply()
 	luci.http.write_json({ ok = true })
 end
 
+local function fx_apply()
+	local sys = require "luci.sys"
+	local f = flags()
+	-- 先打开一次链路，确保各个 controls 文件已创建
+	sys.exec("aplay -D eq /dev/zero -d 1 >/dev/null 2>&1")
+	sys.exec("amixer -D fx_chorus sset '03. blend' " .. (f.fx_chorus and "50" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_compress sset '03. strength' " .. (f.fx_compress and "50" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_reverb sset '03. blend' " .. (f.fx_reverb and "35" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_wider sset '01. width' " .. (f.fx_wider and "100" or "0") .. " >/dev/null 2>&1")
+end
+
 function action_fx()
 	for _, k in ipairs({ "fx_chorus", "fx_compress", "fx_reverb", "fx_wider" }) do
 		cfg_set(k, luci.http.formvalue(k) == "1" and "1" or "0")
 	end
-	regenerate()
+	fx_apply()
 	luci.http.prepare_content("application/json")
-	luci.http.write_json({ ok = true, pending = true })
+	luci.http.write_json({ ok = true })
 end
 
 function action_mode()
@@ -352,6 +401,7 @@ function action_card()
 	sys.exec("/etc/init.d/owntone restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/gmediarender restart >/dev/null 2>&1")
+	fx_apply()
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({ ok = true, card = name })
 end

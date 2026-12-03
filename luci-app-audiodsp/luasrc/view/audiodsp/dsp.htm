@@ -70,7 +70,7 @@
 		<span id="fx_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
 	<div style="font-size:12px;color:#888;margin-top:6px;">
-		效果串联在 EQ 之后；「应用效果」只保存配置，不重启任何音频服务，服务下次启动时自动生效。
+		效果器常驻链路，开关通过 ALSA 参数实时生效，不重启任何音频服务。
 	</div>
 </fieldset>
 
@@ -286,9 +286,9 @@
 			var cb = document.getElementById('fx_' + k);
 			body += (body ? '&' : '') + 'fx_' + k + '=' + (cb && cb.checked ? '1' : '0');
 		});
-		if (msg) msg.textContent = '正在保存…';
+		if (msg) msg.textContent = '正在应用…';
 		post('<%=url("admin/services/audiodsp/fx")%>', body, function(r){
-			if (msg) msg.textContent = (r && r.ok) ? '已保存，服务下次启动后生效' : '失败';
+			if (msg) msg.textContent = (r && r.ok) ? '已应用（实时生效）' : '失败';
 			setTimeout(loadStatus, 800);
 		});
 	};
