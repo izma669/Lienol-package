@@ -37,7 +37,7 @@
 	</table>
 	<div style="font-size:12px;color:#888;margin-top:6px;">
 		owntone 经 owntone_vol（独立音量）进入 DSP；AirPlay2 / GMediaRender 分别经 in_airplay / in_gmrender 进入 DSP。
-		每路可选 DSP（走均衡器）、直通（绕过 EQ）、关闭（不接入 DSP，服务继续运行）。
+		每路可选 DSP（走均衡器）或直通（绕过 EQ）。
 	</div>
 </fieldset>
 
@@ -255,16 +255,17 @@
 			var tr = document.createElement('tr');
 			tr.innerHTML = '<td>' + it.name + '</td><td>' + it.pcm + '</td>';
 
-			var mode = it.mode || (it.running ? (it.bypass ? 'bypass' : 'dsp') : 'off');
+			var mode = it.mode || (it.running ? (it.bypass ? 'bypass' : 'dsp') : 'dsp');
+			if (mode === 'off') mode = 'dsp';
 			var tdState = document.createElement('td');
 			tdState.style.color = it.running ? '#080' : '#999';
-			tdState.textContent = it.running ? (mode === 'off' ? '运行中（静音）' : '运行中') : '已停止';
+			tdState.textContent = it.running ? '运行中' : '已停止';
 			tr.appendChild(tdState);
 
 			var tdMode = document.createElement('td');
 			var wrap = document.createElement('div');
 			wrap.className = 'mode-switch';
-			var opts = [['dsp', 'DSP'], ['bypass', '直通'], ['off', '关闭']];
+			var opts = [['dsp', 'DSP'], ['bypass', '直通']];
 			for (var j = 0; j < opts.length; j++) {
 				var b = document.createElement('button');
 				b.type = 'button';
