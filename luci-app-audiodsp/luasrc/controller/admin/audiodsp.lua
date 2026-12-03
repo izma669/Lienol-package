@@ -6,9 +6,9 @@ local BANDS = {
 }
 
 local INPUTS = {
-	{ id = "owntone",        name = "owntone",      pcm = "owntone_vol",     key = "bypass_owntone", route = "route_owntone" },
-	{ id = "shairport-sync", name = "AirPlay2",     pcm = "in_airplay",  key = "bypass_airplay", route = "route_airplay" },
-	{ id = "gmediarender",   name = "GMediaRender", pcm = "in_gmrender", key = "bypass_gmrender", route = "route_gmrender" },
+	{ id = "owntone",        name = "owntone",      pcm = "owntone_vol",     key = "bypass_owntone", modekey = "mode_owntone", route = "route_owntone" },
+	{ id = "shairport-sync", name = "AirPlay2",     pcm = "in_airplay",  key = "bypass_airplay", modekey = "mode_airplay", route = "route_airplay" },
+	{ id = "gmediarender",   name = "GMediaRender", pcm = "in_gmrender", key = "bypass_gmrender", modekey = "mode_gmrender", route = "route_gmrender" },
 }
 
 local ASCONF = "/etc/asound.conf"
@@ -29,11 +29,20 @@ local function cfg_set(opt, val)
 	uci:commit("audioeq")
 end
 
+local function input_mode(name, opt)
+	local m = cfg_get("mode_" .. name, "")
+	if m == "dsp" or m == "bypass" or m == "off" then return m end
+	return cfg_get(opt, "0") == "1" and "bypass" or "dsp"
+end
+
 local function flags()
 	return {
 		bypass_owntone = cfg_get("bypass_owntone", "0") == "1",
 		bypass_airplay = cfg_get("bypass_airplay", "0") == "1",
 		bypass_gmrender = cfg_get("bypass_gmrender", "0") == "1",
+		mode_owntone = input_mode("owntone", "bypass_owntone"),
+		mode_airplay = input_mode("airplay", "bypass_airplay"),
+		mode_gmrender = input_mode("gmrender", "bypass_gmrender"),
 		fx_chorus = cfg_get("fx_chorus", "0") == "1",
 		fx_compress = cfg_get("fx_compress", "0") == "1",
 		fx_reverb = cfg_get("fx_reverb", "0") == "1",
@@ -42,8 +51,9 @@ local function flags()
 end
 
 local function asound_template(card, f)
-	local function route(bypass)
-		return bypass and "dmixer" or "eq"
+	local function route(mode)
+		if mode == "off" then return "null" end
+		return (mode == "bypass") and "dmixer" or "eq"
 	end
 
 	local fx = {}
@@ -72,6 +82,10 @@ pcm.eq {
 pcm.eqout {
     type plug
     slave.pcm "dmixer"
+}
+
+pcm.null {
+    type null
 }
 
 # owntone（保留 owntone_vol 音量）
@@ -131,7 +145,7 @@ ctl.equal {
     library "/usr/lib/ladspa/caps.so"
     module "Eq10"
 }
-]], eq_slave, card, route(f.bypass_owntone), route(f.bypass_airplay), route(f.bypass_gmrender),
+]], eq_slave, card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender),
    card, card, card)
 
 	for i, e in ipairs(fx) do
@@ -188,7 +202,7 @@ function action_status()
 		inputs[#inputs + 1] = {
 			id = it.id, name = it.name, pcm = it.pcm,
 			route = it.route, bypass = f[it.key], running = st.running,
-			mode = st.running and (f[it.key] and "bypass" or "dsp") or "off",
+			mode = f[it.modekey] or "dsp",
 		}
 	end
 
@@ -269,21 +283,15 @@ function action_mode()
 		luci.http.write_json({ ok = false, error = "bad request" })
 		return
 	end
-	if mode == "off" then
-		sys.call("/etc/init.d/" .. id .. " stop >/dev/null 2>&1")
-	else
-		cfg_set(found.key, mode == "bypass" and "1" or "0")
-		regenerate()
-		sys.call("/etc/init.d/" .. id .. " restart >/dev/null 2>&1")
-	end
+	cfg_set(found.modekey, mode)
+	cfg_set(found.key, mode == "bypass" and "1" or "0")
+	regenerate()
+	-- 关闭模式也保持服务运行，只是把输入接到 null，不停止插件进程
+	sys.call("/etc/init.d/" .. id .. " restart >/dev/null 2>&1")
 	sys.call("sleep 1")
 	local st = service_state(id)
-	local f = flags()
 	luci.http.prepare_content("application/json")
-	luci.http.write_json({
-		ok = true, running = st.running,
-		mode = st.running and (f[found.key] and "bypass" or "dsp") or "off",
-	})
+	luci.http.write_json({ ok = true, running = st.running, mode = mode })
 end
 
 function action_input()
@@ -323,6 +331,7 @@ function action_route()
 		return
 	end
 	cfg_set(found.key, bypass and "1" or "0")
+	cfg_set(found.modekey, bypass and "bypass" or "dsp")
 	regenerate()
 	sys.call("/etc/init.d/" .. id .. " restart >/dev/null 2>&1")
 	luci.http.prepare_content("application/json")

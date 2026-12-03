@@ -7,3 +7,6 @@ config audioeq
 	option fx_compress '0'
 	option fx_reverb '0'
 	option fx_wider '0'
+	option mode_owntone 'dsp'
+	option mode_airplay 'dsp'
+	option mode_gmrender 'dsp'
