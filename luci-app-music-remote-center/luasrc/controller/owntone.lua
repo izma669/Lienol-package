@@ -287,17 +287,28 @@ end
 local function asound_card_num()
     local fs = require "nixio.fs"
     local num = "0"
+    local name = ""
     if fs.access("/etc/asound.conf") then
         local conf = fs.readfile("/etc/asound.conf") or ""
-        local name = conf:match('pcm%s+"hw:([^,]+),')
-        if name then
-            if name:match("^%d+$") then
-                num = name
-            else
-                local cards = luci.sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
-                for n, cname in cards:gmatch("(%d+) %[([^%]]+)%]") do
-                    if cname:gsub("%s+$", "") == name then num = n; break end
-                end
+        name = conf:match('pcm%s+"hw:([^,]+),') or ""
+        if name == "Loopback" then
+            name = (luci.sys.exec("uci -q get audioeq.card") or ""):gsub("%s+$", "")
+        end
+    end
+    if name == "" then
+        local cards = luci.sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
+        for n, cname in cards:gmatch("(%d+) %[([^%]]+)%]") do
+            cname = cname:gsub("%s+$", "")
+            if cname ~= "Loopback" then num = n; name = cname; break end
+        end
+    end
+    if name ~= "" then
+        if name:match("^%d+$") then
+            num = name
+        else
+            local cards = luci.sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
+            for n, cname in cards:gmatch("(%d+) %[([^%]]+)%]") do
+                if cname:gsub("%s+$", "") == name then num = n; break end
             end
         end
     end
