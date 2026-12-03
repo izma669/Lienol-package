@@ -55,6 +55,18 @@
 		<button type="button" class="cbi-button cbi-button-apply" id="btn_apply" style="margin-left:12px;">应用</button>
 		<span id="msg" style="margin-left:10px;color:#666;"></span>
 	</div>
+	<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+		<select id="preset_slot" style="min-width:90px;">
+			<option value="1">预设 1</option>
+			<option value="2">预设 2</option>
+			<option value="3">预设 3</option>
+		</select>
+		<input type="text" id="preset_name" placeholder="预设名称" style="width:160px;" />
+		<button type="button" class="cbi-button" id="preset_save">保存</button>
+		<button type="button" class="cbi-button" id="preset_load">加载</button>
+		<button type="button" class="cbi-button" id="preset_rename">重命名</button>
+		<span id="preset_msg" style="color:#666;font-size:12px;"></span>
+	</div>
 	<div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:18px;align-items:center;border-top:1px solid #eee;padding-top:10px;">
 		<label>低音 <input type="range" id="tone_bass" min="0" max="100" value="50" style="width:120px;vertical-align:middle;" /> <span id="tone_bass_v">50</span></label>
 		<label>高音 <input type="range" id="tone_treble" min="0" max="100" value="50" style="width:120px;vertical-align:middle;" /> <span id="tone_treble_v">50</span></label>
@@ -165,6 +177,66 @@
 		};
 	}
 
+	var presetData = [];
+	function currentSlot(){ return parseInt(document.getElementById('preset_slot').value, 10) || 1; }
+	function renderPresets(list){
+		presetData = list || [];
+		var sel = document.getElementById('preset_slot');
+		for (var i = 0; i < 3; i++) {
+			var o = sel.options[i];
+			var p = presetData[i];
+			o.textContent = (p && p.name) ? p.name : ('预设 ' + (i + 1));
+		}
+		var p = presetData[currentSlot() - 1];
+		document.getElementById('preset_name').value = (p && p.name) || '';
+	}
+	renderPresets([]);
+	document.getElementById('preset_slot').onchange = function(){
+		var p = presetData[currentSlot() - 1];
+		document.getElementById('preset_name').value = (p && p.name) || '';
+	};
+	function presetBody(op){
+		var body = 'slot=' + currentSlot() + '&op=' + op +
+			'&name=' + encodeURIComponent(document.getElementById('preset_name').value || '');
+		for (var i = 0; i < bandInputs.length; i++) body += '&b' + i + '=' + bandInputs[i].value;
+		for (var k = 0; k < toneIds.length; k++) body += '&t' + k + '=' + document.getElementById('tone_' + toneIds[k]).value;
+		return body;
+	}
+	document.getElementById('preset_save').onclick = function(){
+		var msg = document.getElementById('preset_msg');
+		if (msg) msg.textContent = '保存中…';
+		post('<%=url("admin/services/audiodsp/preset")%>', presetBody('save'), function(r){
+			if (msg) msg.textContent = (r && r.ok) ? '已保存' : '失败';
+			if (r && r.presets) renderPresets(r.presets);
+		});
+	};
+	document.getElementById('preset_rename').onclick = function(){
+		var msg = document.getElementById('preset_msg');
+		post('<%=url("admin/services/audiodsp/preset")%>', 'slot=' + currentSlot() + '&op=rename&name=' +
+			encodeURIComponent(document.getElementById('preset_name').value || ''), function(r){
+			if (msg) msg.textContent = (r && r.ok) ? '已重命名' : '失败';
+			if (r && r.presets) renderPresets(r.presets);
+		});
+	};
+	document.getElementById('preset_load').onclick = function(){
+		var msg = document.getElementById('preset_msg');
+		var x = new XMLHttpRequest();
+		x.open('GET', '<%=url("admin/services/audiodsp/preset")%>?slot=' + currentSlot() + '&op=load&_=' + Date.now(), true);
+		x.onreadystatechange = function(){
+			if (x.readyState !== 4 || x.status !== 200) return;
+			try {
+				var r = JSON.parse(x.responseText);
+				var p = r.preset;
+				if (!p) return;
+				if (p.b && p.b.length === bandInputs.length) setBands(p.b);
+				if (p.t) setTone({bass: p.t[0], treble: p.t[1], gain: p.t[2], delay: p.t[3]});
+				if (msg) msg.textContent = '已加载';
+				if (r.presets) renderPresets(r.presets);
+			} catch(e) { if (msg) msg.textContent = '加载失败'; }
+		};
+		x.send();
+	};
+
 	document.getElementById('btn_apply').onclick = function(){
 		var msg = document.getElementById('msg');
 		msg.textContent = '应用中…';
@@ -246,6 +318,7 @@
 			if (pend) pend.style.display = (r.eq && !r.eq_ready) ? 'block' : 'none';
 			if (r.bands && r.bands.length === bandInputs.length) setBands(r.bands);
 			if (r.tone) setTone(r.tone);
+			if (r.presets) renderPresets(r.presets);
 			renderInputs(r.inputs || []);
 			renderCards(r.cards || [], r.card || '');
 			CARD = r.card || '';

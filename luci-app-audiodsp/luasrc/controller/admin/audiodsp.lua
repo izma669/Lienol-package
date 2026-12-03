@@ -101,6 +101,55 @@ end
 
 local YAML_FILE = "/etc/camilladsp.yml"
 local EQ_FREQS = { 31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 }
+local PRESET_FILE = "/etc/audiodsp_presets.json"
+
+local function presets_load()
+	local fs = require "nixio.fs"
+	local jsonc = require "luci.jsonc"
+	local d = jsonc.parse(fs.readfile(PRESET_FILE) or "") or {}
+	local out = {}
+	for i = 1, 3 do
+		local x = type(d) == "table" and d[i] or nil
+		if type(x) ~= "table" then x = {} end
+		x.name = x.name or ("预设" .. i)
+		x.b = type(x.b) == "table" and x.b or {}
+		x.t = type(x.t) == "table" and x.t or {}
+		out[i] = x
+	end
+	return out
+end
+
+local function presets_save(p)
+	local fs = require "nixio.fs"
+	local jsonc = require "luci.jsonc"
+	fs.writefile(PRESET_FILE, jsonc.stringify(p) or "[]")
+end
+
+function action_presets()
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({ presets = presets_load() })
+end
+
+function action_preset()
+	local slot = tonumber(luci.http.formvalue("slot")) or 1
+	if slot < 1 or slot > 3 then slot = 1 end
+	local op = luci.http.formvalue("op") or ""
+	local p = presets_load()
+	if op == "save" then
+		p[slot].name = luci.http.formvalue("name") or p[slot].name
+		p[slot].b = {}
+		p[slot].t = {}
+		for i = 0, 9 do p[slot].b[i + 1] = tonumber(luci.http.formvalue("b" .. i)) or 50 end
+		for i = 0, 3 do p[slot].t[i + 1] = tonumber(luci.http.formvalue("t" .. i)) or 50 end
+		presets_save(p)
+	elseif op == "rename" then
+		p[slot].name = luci.http.formvalue("name") or p[slot].name
+		presets_save(p)
+	end
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({ ok = true, preset = p[slot], presets = p })
+end
+
 
 local function yaml_write(card)
 	local fs = require "nixio.fs"
@@ -247,6 +296,7 @@ function action_status()
 		inputs = inputs, bands = bands,
 		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50,
 			gain = tonumber(cfg_get("gain", "50")) or 50, delay = tonumber(cfg_get("delay", "0")) or 0 },
+		presets = presets_load(),
 	})
 end
 
@@ -390,6 +440,8 @@ function index()
 	entry({"admin", "services", "audiodsp"}, template("audiodsp/dsp"), "音频处理", 92).dependent = false
 	entry({"admin", "services", "audiodsp", "status"}, call("action_status")).leaf = true
 	entry({"admin", "services", "audiodsp", "apply"}, call("action_apply")).leaf = true
+	entry({"admin", "services", "audiodsp", "presets"}, call("action_presets")).leaf = true
+	entry({"admin", "services", "audiodsp", "preset"}, call("action_preset")).leaf = true
 	entry({"admin", "services", "audiodsp", "input"}, call("action_input")).leaf = true
 	entry({"admin", "services", "audiodsp", "mode"}, call("action_mode")).leaf = true
 	entry({"admin", "services", "audiodsp", "route"}, call("action_route")).leaf = true
