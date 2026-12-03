@@ -52,6 +52,7 @@
 		<button type="button" class="cbi-button" data-preset="bass">低音</button>
 		<button type="button" class="cbi-button" data-preset="vocal">人声</button>
 		<button type="button" class="cbi-button" data-preset="bright">明亮</button>
+		<label style="margin-left:12px;"><input type="checkbox" id="eq_en" checked /> EQ 启用</label>
 		<button type="button" class="cbi-button cbi-button-apply" id="btn_apply" style="margin-left:12px;">应用</button>
 		<span id="msg" style="margin-left:10px;color:#666;"></span>
 	</div>
@@ -240,7 +241,7 @@
 	document.getElementById('btn_apply').onclick = function(){
 		var msg = document.getElementById('msg');
 		msg.textContent = '应用中…';
-		var body = '';
+		var body = 'eq_on=' + (document.getElementById('eq_en').checked ? '1' : '0');
 		for (var i = 0; i < bandInputs.length; i++) body += (i ? '&' : '') + 'b' + i + '=' + bandInputs[i].value;
 		for (var k = 0; k < toneIds.length; k++) body += '&t' + k + '=' + document.getElementById('tone_' + toneIds[k]).value;
 		post('<%=url("admin/services/audiodsp/apply")%>', body, function(r){
@@ -320,6 +321,7 @@
 			if (pend) pend.style.display = (r.eq && !r.eq_ready) ? 'block' : 'none';
 			if (r.bands && r.bands.length === bandInputs.length) setBands(r.bands);
 			if (r.tone) setTone(r.tone);
+			if (typeof r.eq_enabled !== 'undefined') document.getElementById('eq_en').checked = !!r.eq_enabled;
 			if (r.presets) renderPresets(r.presets);
 			renderInputs(r.inputs || []);
 			renderCards(r.cards || [], r.card || '');

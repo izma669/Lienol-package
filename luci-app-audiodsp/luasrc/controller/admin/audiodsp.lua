@@ -208,7 +208,13 @@ local function yaml_write(card)
 	add("    name: stereo")
 	add("  - type: Filter")
 	add("    channels: [0, 1]")
-	add("    names: [bass, eq0, eq1, eq2, eq3, eq4, eq5, eq6, eq7, eq8, eq9, treble, pregain, delay]")
+	add("    names: [eq0, eq1, eq2, eq3, eq4, eq5, eq6, eq7, eq8, eq9]")
+	if cfg_get("eq_enabled", "1") == "0" then
+		add("    bypassed: true")
+	end
+	add("  - type: Filter")
+	add("    channels: [0, 1]")
+	add("    names: [bass, treble, pregain, delay]")
 	fs.writefile(YAML_FILE, table.concat(out, "\n") .. "\n")
 end
 
@@ -299,12 +305,14 @@ function action_status()
 		inputs = inputs, bands = bands,
 		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50,
 			gain = tonumber(cfg_get("gain", "50")) or 50, delay = tonumber(cfg_get("delay", "0")) or 0 },
+		eq_enabled = (cfg_get("eq_enabled", "1") ~= "0"),
 		presets = presets_load(),
 	})
 end
 
 function action_apply()
 	local sys = require "luci.sys"
+	cfg_set("eq_enabled", luci.http.formvalue("eq_on") == "1" and "1" or "0")
 	local vals = {}
 	for i = 0, 9 do
 		local v = tonumber(luci.http.formvalue("b" .. i))
