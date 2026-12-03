@@ -83,6 +83,15 @@
 	<div style="margin-bottom:8px;">
 		<label style="display:inline-block;width:110px;">声卡</label>
 		<select id="card_sel" style="min-width:220px;"></select>
+		<label style="margin-left:14px;">采样率</label>
+		<select id="rate_sel" style="min-width:110px;">
+			<option value="44100">44100</option>
+			<option value="48000">48000</option>
+			<option value="88200">88200</option>
+			<option value="96000">96000</option>
+			<option value="176400">176400</option>
+			<option value="192000">192000</option>
+		</select>
 		<button type="button" class="cbi-button" id="btn_card">检测并应用</button>
 		<span id="card_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
@@ -331,6 +340,10 @@
 			renderInputs(r.inputs || []);
 			renderCards(r.cards || [], r.card || '');
 			CARD = r.card || '';
+			if (r.samplerate) {
+				var rs = document.getElementById('rate_sel');
+				if (rs) rs.value = String(r.samplerate);
+			}
 			CONTROL = r.control || 'Headphone';
 			document.getElementById('vol_ctl').textContent = CONTROL ? ('(' + CONTROL + ')') : '';
 			var v = r.volume || 0;
@@ -345,8 +358,9 @@
 		var msg = document.getElementById('card_msg');
 		if (!sel.value) return;
 		msg.textContent = '正在重建 ALSA 配置…';
-		post('<%=url("admin/services/audiodsp/card")%>', 'name=' + encodeURIComponent(sel.value), function(r){
-			msg.textContent = (r && r.ok) ? '已切换到 ' + r.card : '失败';
+		post('<%=url("admin/services/audiodsp/card")%>', 'name=' + encodeURIComponent(sel.value) +
+			'&rate=' + document.getElementById('rate_sel').value, function(r){
+			msg.textContent = (r && r.ok) ? ('已切换到 ' + r.card + ' / ' + r.samplerate + ' Hz') : '失败';
 			setTimeout(loadStatus, 1500);
 		});
 	};

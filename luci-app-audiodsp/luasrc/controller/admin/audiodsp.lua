@@ -47,12 +47,13 @@ local function flags()
 end
 
 local function asound_template(card, f)
+	local rate = tonumber(cfg_get("samplerate", "44100")) or 44100
 	local function route(mode)
 		if mode == "off" then return "null" end
-		return "hw:Loopback,0,0"
+		return "camilla_in"
 	end
 
-	return string.format([[defaults.pcm.dmix.rate 44100
+	return string.format([[defaults.pcm.dmix.rate %d
 defaults.pcm.dmix.format S16_LE
 
 pcm.!default {
@@ -62,7 +63,11 @@ pcm.!default {
 
 pcm.camilla_in {
     type plug
-    slave.pcm "hw:Loopback,0,0"
+    slave {
+        pcm "hw:Loopback,0,0"
+        rate %d
+        format S16_LE
+    }
 }
 
 pcm.null {
@@ -96,7 +101,7 @@ ctl.!default {
     type hw
     card %s
 }
-]], card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender), card)
+]], rate, rate, card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender), card)
 end
 
 local YAML_FILE = "/etc/camilladsp.yml"
@@ -156,7 +161,7 @@ local function yaml_write(card)
 	local out = {}
 	local function add(l) out[#out + 1] = l end
 	add("devices:")
-	add("  samplerate: 44100")
+	add(string.format("  samplerate: %d", tonumber(cfg_get("samplerate", "44100")) or 44100))
 	add("  chunksize: 1024")
 	add("  capture:")
 	add("    type: Alsa")
@@ -306,6 +311,7 @@ function action_status()
 		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50,
 			gain = tonumber(cfg_get("gain", "50")) or 50, delay = tonumber(cfg_get("delay", "0")) or 0 },
 		eq_enabled = (cfg_get("eq_enabled", "1") ~= "0"),
+		samplerate = tonumber(cfg_get("samplerate", "44100")) or 44100,
 		presets = presets_load(),
 	})
 end
@@ -453,6 +459,9 @@ function action_card()
 		luci.http.write_json({ ok = false, error = "no sound card" })
 		return
 	end
+	local rate = tonumber(luci.http.formvalue("rate")) or 44100
+	if rate < 8000 or rate > 192000 then rate = 44100 end
+	cfg_set("samplerate", tostring(rate))
 	cfg_set("card", name)
 	regenerate()
 	yaml_write(name)
@@ -461,7 +470,7 @@ function action_card()
 	sys.exec("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/gmediarender restart >/dev/null 2>&1")
 	luci.http.prepare_content("application/json")
-	luci.http.write_json({ ok = true, card = name })
+	luci.http.write_json({ ok = true, card = name, samplerate = rate })
 end
 
 function action_usb_audio()
