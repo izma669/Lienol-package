@@ -241,11 +241,13 @@
 	document.getElementById('btn_apply').onclick = function(){
 		var msg = document.getElementById('msg');
 		msg.textContent = '应用中…';
-		var body = 'eq_on=' + (document.getElementById('eq_en').checked ? '1' : '0');
+		var eqen = document.getElementById('eq_en');
+		var body = 'eq_on=' + (eqen ? (eqen.checked ? '1' : '0') : '1');
 		for (var i = 0; i < bandInputs.length; i++) body += (i ? '&' : '') + 'b' + i + '=' + bandInputs[i].value;
 		for (var k = 0; k < toneIds.length; k++) body += '&t' + k + '=' + document.getElementById('tone_' + toneIds[k]).value;
 		post('<%=url("admin/services/audiodsp/apply")%>', body, function(r){
-			msg.textContent = (r && r.ok) ? '已应用' : '失败';
+			if (r && r.bands) setBands(r.bands);
+			msg.textContent = (r && r.ok) ? ('已应用' + (r.bands ? ('，31Hz=' + r.bands[0]) : '')) : '失败';
 		});
 	};
 

@@ -332,8 +332,10 @@ function action_apply()
 	end
 	yaml_write(current_card() or "")
 	sys.call("kill -HUP $(pidof camilladsp) >/dev/null 2>&1")
+	local rb = {}
+	for i = 0, 9 do rb[i + 1] = vals[i] end
 	luci.http.prepare_content("application/json")
-	luci.http.write_json({ ok = true, bands = vals })
+	luci.http.write_json({ ok = true, bands = rb })
 end
 
 function action_mode()
