@@ -57,21 +57,6 @@
 	</div>
 </fieldset>
 
-<!-- 效果器 -->
-<fieldset class="cbi-section">
-	<legend>效果器（CAPS LADSPA）</legend>
-	<div style="display:flex;flex-wrap:wrap;gap:18px;padding:4px 0;">
-		<label><input type="checkbox" id="fx_compress" /> 压缩（Compress）</label>
-		<label><input type="checkbox" id="fx_saturate" /> 暖声（Saturate）</label>
-	</div>
-	<div style="margin-top:8px;">
-		<button type="button" class="cbi-button cbi-button-apply" id="btn_fx">应用效果</button>
-		<span id="fx_msg" style="margin-left:8px;color:#666;"></span>
-	</div>
-	<div style="font-size:12px;color:#888;margin-top:6px;">
-		压缩 / 暖声常驻链路，开关通过 ALSA 参数实时生效，不重启任何音频服务。
-	</div>
-</fieldset>
 
 <!-- 输出 -->
 <fieldset class="cbi-section">
@@ -235,10 +220,6 @@
 			if (r.bands && r.bands.length === bandInputs.length) setBands(r.bands);
 			renderInputs(r.inputs || []);
 			renderCards(r.cards || [], r.card || '');
-			['compress','saturate'].forEach(function(k){
-				var cb = document.getElementById('fx_' + k);
-				if (cb) cb.checked = !!(r.fx && r.fx[k]);
-			});
 			CARD = r.card || '';
 			CONTROL = r.control || 'Headphone';
 			document.getElementById('vol_ctl').textContent = CONTROL ? ('(' + CONTROL + ')') : '';
@@ -276,20 +257,6 @@
 			b.disabled = false;
 			if (m) m.textContent = (r && r.ok) ? '完成，声卡已重新绑定' : '失败（见系统日志）';
 			setTimeout(loadStatus, 1000);
-		});
-	};
-
-	document.getElementById('btn_fx').onclick = function(){
-		var msg = document.getElementById('fx_msg');
-		var body = '';
-		['compress','saturate'].forEach(function(k){
-			var cb = document.getElementById('fx_' + k);
-			body += (body ? '&' : '') + 'fx_' + k + '=' + (cb && cb.checked ? '1' : '0');
-		});
-		if (msg) msg.textContent = '正在应用…';
-		post('<%=url("admin/services/audiodsp/fx")%>', body, function(r){
-			if (msg) msg.textContent = (r && r.ok) ? '已应用（实时生效）' : '失败';
-			setTimeout(loadStatus, 800);
 		});
 	};
 

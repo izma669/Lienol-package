@@ -43,10 +43,6 @@ local function flags()
 		mode_owntone = input_mode("owntone", "bypass_owntone"),
 		mode_airplay = input_mode("airplay", "bypass_airplay"),
 		mode_gmrender = input_mode("gmrender", "bypass_gmrender"),
-		fx_compress = cfg_get("fx_compress", "0") == "1",
-		fx_saturate = cfg_get("fx_saturate", "0") == "1",
-		fx_reverb = cfg_get("fx_reverb", "0") == "1",
-		fx_wider = cfg_get("fx_wider", "0") == "1",
 	}
 end
 
@@ -69,25 +65,8 @@ pcm.eq {
     controls "/etc/alsaequal.bin"
     library "/usr/lib/ladspa/caps.so"
     module "Eq10"
-    slave.pcm "fx_saturate"
-}
-
-pcm.fx_saturate {
-    type equal
-    controls "/etc/alsaequal_saturate.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Saturate"
-    slave.pcm "fx_compress"
-}
-
-pcm.fx_compress {
-    type equal
-    controls "/etc/alsaequal_compress.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Compress"
     slave.pcm "eqout"
 }
-
 
 pcm.eqout {
     type plug
@@ -152,21 +131,6 @@ ctl.equal {
     library "/usr/lib/ladspa/caps.so"
     module "Eq10"
 }
-
-ctl.fx_saturate {
-    type equal
-    controls "/etc/alsaequal_saturate.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Saturate"
-}
-
-ctl.fx_compress {
-    type equal
-    controls "/etc/alsaequal_compress.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Compress"
-}
-
 ]], card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender),
    card, card, card)
 end
@@ -247,7 +211,6 @@ function action_status()
 		eq = eq and true or false, eq_ready = eq_ready,
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands,
-		fx = { compress = f.fx_compress, saturate = f.fx_saturate },
 	})
 end
 
@@ -263,23 +226,6 @@ function action_apply()
 	luci.http.write_json({ ok = true })
 end
 
-local function fx_apply()
-	local sys = require "luci.sys"
-	local f = flags()
-	sys.exec("aplay -D eq /dev/zero -d 1 >/dev/null 2>&1")
-	sys.exec("amixer -D fx_compress sset '03. strength' " .. (f.fx_compress and "50" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_saturate sset '00. mode' " .. (f.fx_saturate and "1" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_saturate sset '01. gain (dB)' " .. (f.fx_saturate and "32" or "0") .. " >/dev/null 2>&1")
-end
-
-function action_fx()
-	for _, k in ipairs({ "fx_compress", "fx_saturate" }) do
-		cfg_set(k, luci.http.formvalue(k) == "1" and "1" or "0")
-	end
-	fx_apply()
-	luci.http.prepare_content("application/json")
-	luci.http.write_json({ ok = true })
-end
 
 function action_mode()
 	local sys = require "luci.sys"
@@ -367,7 +313,6 @@ function action_card()
 	sys.exec("/etc/init.d/owntone restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/gmediarender restart >/dev/null 2>&1")
-	fx_apply()
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({ ok = true, card = name })
 end
@@ -398,7 +343,6 @@ function index()
 	entry({"admin", "services", "audiodsp", "apply"}, call("action_apply")).leaf = true
 	entry({"admin", "services", "audiodsp", "input"}, call("action_input")).leaf = true
 	entry({"admin", "services", "audiodsp", "mode"}, call("action_mode")).leaf = true
-	entry({"admin", "services", "audiodsp", "fx"}, call("action_fx")).leaf = true
 	entry({"admin", "services", "audiodsp", "route"}, call("action_route")).leaf = true
 	entry({"admin", "services", "audiodsp", "card"}, call("action_card")).leaf = true
 	entry({"admin", "services", "audiodsp", "volume"}, call("action_volume")).leaf = true
