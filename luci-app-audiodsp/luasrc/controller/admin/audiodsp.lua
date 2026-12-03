@@ -1,8 +1,8 @@
 module("luci.controller.admin.audiodsp", package.seeall)
 
 local BANDS = {
-	"00. 31Hz", "01. 62Hz", "02. 125Hz", "03. 250Hz", "04. 500Hz",
-	"05. 1kHz", "06. 2kHz", "07. 4kHz", "08. 8kHz", "09. 16kHz",
+	"00. 31 Hz", "01. 63 Hz", "02. 125 Hz", "03. 250 Hz", "04. 500 Hz",
+	"05. 1 kHz", "06. 2 kHz", "07. 4 kHz", "08. 8 kHz", "09. 16 kHz",
 }
 
 local INPUTS = {
@@ -188,11 +188,15 @@ function action_status()
 		bands[i] = v
 	end
 
-	local eq = (sys.exec("amixer -D equal scontrols 2>/dev/null") or ""):find("31Hz") ~= nil
+	local fs = require "nixio.fs"
+	local eq = fs.access("/usr/lib/alsa-lib/libasound_module_pcm_equal.so") and
+		fs.access("/usr/lib/ladspa/caps.so")
+	local eq_ready = (sys.exec("amixer -D equal scontrols 2>/dev/null") or ""):find("31 Hz") ~= nil
 
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({
-		eq = eq, cards = cards, card = card, control = control, volume = volume,
+		eq = eq and true or false, eq_ready = eq_ready,
+		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands,
 	})
 end

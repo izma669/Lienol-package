@@ -9,6 +9,9 @@
 <div id="eq_missing" style="display:none;color:#c00;margin-bottom:10px;">
 	未检测到 EQ 插件（alsaequal），请先安装 alsaequal 包。
 </div>
+<div id="eq_pending" style="display:none;color:#b26a00;margin-bottom:10px;">
+	已检测到 EQ 插件，但当前音频配置尚未应用；请点击下方“检测并应用”。
+</div>
 
 <!-- 输入 -->
 <fieldset class="cbi-section">
@@ -215,7 +218,10 @@
 			if (x.readyState !== 4 || x.status !== 200) return;
 			var r;
 			try { r = JSON.parse(x.responseText); } catch(e) { return; }
-			if (!r.eq) document.getElementById('eq_missing').style.display = 'block';
+			var miss = document.getElementById('eq_missing');
+			var pend = document.getElementById('eq_pending');
+			if (miss) miss.style.display = r.eq ? 'none' : 'block';
+			if (pend) pend.style.display = (r.eq && !r.eq_ready) ? 'block' : 'none';
 			if (r.bands && r.bands.length === bandInputs.length) setBands(r.bands);
 			renderInputs(r.inputs || []);
 			renderCards(r.cards || [], r.card || '');
