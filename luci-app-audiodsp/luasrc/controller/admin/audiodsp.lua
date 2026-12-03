@@ -43,8 +43,9 @@ local function flags()
 		mode_owntone = input_mode("owntone", "bypass_owntone"),
 		mode_airplay = input_mode("airplay", "bypass_airplay"),
 		mode_gmrender = input_mode("gmrender", "bypass_gmrender"),
-		fx_chorus = cfg_get("fx_chorus", "0") == "1",
 		fx_compress = cfg_get("fx_compress", "0") == "1",
+		fx_saturate = cfg_get("fx_saturate", "0") == "1",
+		fx_tonestack = cfg_get("fx_tonestack", "0") == "1",
 		fx_reverb = cfg_get("fx_reverb", "0") == "1",
 		fx_wider = cfg_get("fx_wider", "0") == "1",
 	}
@@ -69,15 +70,14 @@ pcm.eq {
     controls "/etc/alsaequal.bin"
     library "/usr/lib/ladspa/caps.so"
     module "Eq10"
-    slave.pcm "fx_chorus"
+    slave.pcm "fx_saturate"
 }
 
-# 只保留单输出、稳定的效果器；Scape/Wider 是多输出插件，alsaequal 会崩
-pcm.fx_chorus {
+pcm.fx_saturate {
     type equal
-    controls "/etc/alsaequal_chorus.bin"
+    controls "/etc/alsaequal_saturate.bin"
     library "/usr/lib/ladspa/caps.so"
-    module "ChorusI"
+    module "Saturate"
     slave.pcm "fx_compress"
 }
 
@@ -86,6 +86,14 @@ pcm.fx_compress {
     controls "/etc/alsaequal_compress.bin"
     library "/usr/lib/ladspa/caps.so"
     module "Compress"
+    slave.pcm "fx_tonestack"
+}
+
+pcm.fx_tonestack {
+    type equal
+    controls "/etc/alsaequal_tonestack.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "ToneStack"
     slave.pcm "eqout"
 }
 
@@ -98,7 +106,6 @@ pcm.null {
     type null
 }
 
-# owntone（保留 owntone_vol 音量）
 pcm.owntone_vol {
     type softvol
     slave.pcm "in_owntone"
@@ -112,13 +119,11 @@ pcm.in_owntone {
     slave.pcm "%s"
 }
 
-# AirPlay2
 pcm.in_airplay {
     type plug
     slave.pcm "%s"
 }
 
-# GMediaRender
 pcm.in_gmrender {
     type plug
     slave.pcm "%s"
@@ -156,11 +161,11 @@ ctl.equal {
     module "Eq10"
 }
 
-ctl.fx_chorus {
+ctl.fx_saturate {
     type equal
-    controls "/etc/alsaequal_chorus.bin"
+    controls "/etc/alsaequal_saturate.bin"
     library "/usr/lib/ladspa/caps.so"
-    module "ChorusI"
+    module "Saturate"
 }
 
 ctl.fx_compress {
@@ -168,6 +173,13 @@ ctl.fx_compress {
     controls "/etc/alsaequal_compress.bin"
     library "/usr/lib/ladspa/caps.so"
     module "Compress"
+}
+
+ctl.fx_tonestack {
+    type equal
+    controls "/etc/alsaequal_tonestack.bin"
+    library "/usr/lib/ladspa/caps.so"
+    module "ToneStack"
 }
 ]], card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender),
    card, card, card)
@@ -249,7 +261,7 @@ function action_status()
 		eq = eq and true or false, eq_ready = eq_ready,
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands,
-		fx = { chorus = f.fx_chorus, compress = f.fx_compress },
+		fx = { compress = f.fx_compress, saturate = f.fx_saturate, tonestack = f.fx_tonestack },
 	})
 end
 
@@ -268,18 +280,17 @@ end
 local function fx_apply()
 	local sys = require "luci.sys"
 	local f = flags()
-	-- 先打开一次链路，确保各个 controls 文件已创建
 	sys.exec("aplay -D eq /dev/zero -d 1 >/dev/null 2>&1")
-	sys.exec("amixer -D fx_chorus sset '00. t (ms)' " .. (f.fx_chorus and "40" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_chorus sset '04. feedforward' " .. (f.fx_chorus and "40" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_chorus sset '05. feedback' 0 >/dev/null 2>&1")
-	sys.exec("amixer -D fx_chorus sset '01. width (ms)' " .. (f.fx_chorus and "40" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_chorus sset '02. rate (Hz)' " .. (f.fx_chorus and "30" or "0") .. " >/dev/null 2>&1")
 	sys.exec("amixer -D fx_compress sset '03. strength' " .. (f.fx_compress and "50" or "0") .. " >/dev/null 2>&1")
-	end
+	sys.exec("amixer -D fx_saturate sset '00. mode' " .. (f.fx_saturate and "1" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_saturate sset '01. gain (dB)' " .. (f.fx_saturate and "28" or "0") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_tonestack sset '01. bass' " .. (f.fx_tonestack and "55" or "50") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_tonestack sset '02. mid' " .. (f.fx_tonestack and "45" or "50") .. " >/dev/null 2>&1")
+	sys.exec("amixer -D fx_tonestack sset '03. treble' " .. (f.fx_tonestack and "55" or "50") .. " >/dev/null 2>&1")
+end
 
 function action_fx()
-	for _, k in ipairs({ "fx_chorus", "fx_compress" }) do
+	for _, k in ipairs({ "fx_compress", "fx_saturate", "fx_tonestack" }) do
 		cfg_set(k, luci.http.formvalue(k) == "1" and "1" or "0")
 	end
 	fx_apply()

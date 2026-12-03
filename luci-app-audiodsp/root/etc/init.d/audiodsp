@@ -6,14 +6,15 @@ start() {
 	sleep 3
 	. /lib/functions.sh
 	config_load audioeq
-	local c=0 k=0
-	config_get_bool c audioeq fx_chorus 0
-	config_get_bool k audioeq fx_compress 0
+	local c=0 s=0 t=0
+	config_get_bool c audioeq fx_compress 0
+	config_get_bool s audioeq fx_saturate 0
+	config_get_bool t audioeq fx_tonestack 0
 	aplay -D eq /dev/zero -d 1 >/dev/null 2>&1
-	amixer -D fx_chorus sset '00. t (ms)' $([ "$c" = 1 ] && echo 40 || echo 0) >/dev/null 2>&1
-	amixer -D fx_chorus sset '04. feedforward' $([ "$c" = 1 ] && echo 40 || echo 0) >/dev/null 2>&1
-	amixer -D fx_chorus sset '05. feedback' 0 >/dev/null 2>&1
-	amixer -D fx_chorus sset '01. width (ms)' $([ "$c" = 1 ] && echo 40 || echo 0) >/dev/null 2>&1
-	amixer -D fx_chorus sset '02. rate (Hz)' $([ "$c" = 1 ] && echo 30 || echo 0) >/dev/null 2>&1
-	amixer -D fx_compress sset '03. strength' $([ "$k" = 1 ] && echo 50 || echo 0) >/dev/null 2>&1
+	amixer -D fx_compress sset '03. strength' $([ "$c" = 1 ] && echo 50 || echo 0) >/dev/null 2>&1
+	amixer -D fx_saturate sset '00. mode' $([ "$s" = 1 ] && echo 1 || echo 0) >/dev/null 2>&1
+	amixer -D fx_saturate sset '01. gain (dB)' $([ "$s" = 1 ] && echo 28 || echo 0) >/dev/null 2>&1
+	amixer -D fx_tonestack sset '01. bass' $([ "$t" = 1 ] && echo 55 || echo 50) >/dev/null 2>&1
+	amixer -D fx_tonestack sset '02. mid' $([ "$t" = 1 ] && echo 45 || echo 50) >/dev/null 2>&1
+	amixer -D fx_tonestack sset '03. treble' $([ "$t" = 1 ] && echo 55 || echo 50) >/dev/null 2>&1
 }
