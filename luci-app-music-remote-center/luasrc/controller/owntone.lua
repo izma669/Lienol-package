@@ -315,8 +315,17 @@ local function asound_card_num()
     return num
 end
 
+local function owntone_api_volume()
+    local uci = require "luci.model.uci".cursor()
+    local port = uci:get("owntone", "owntone", "port") or "3689"
+    local out = luci.sys.exec("curl -s --max-time 2 'http://127.0.0.1:" .. port .. "/api/player' 2>/dev/null") or ""
+    local v = out:match('"volume"%s*:%s*(%d+)')
+    return tonumber(v), port
+end
+
 local function softvol_state()
     local card = asound_card_num()
+    local api_vol = owntone_api_volume()
     local out = luci.sys.exec("amixer -c " .. card .. " sget owntone_vol 2>/dev/null") or ""
     if not out:match("owntone_vol") then
         -- softvol 控件要等 softvol 设备被打开一次之后才会出现
@@ -325,10 +334,11 @@ local function softvol_state()
     end
     local vol = out:match("%[(%d+)%%%]")
     return {
-        available = (vol ~= nil),
+        available = (api_vol ~= nil) or (vol ~= nil),
         card = card,
         control = "owntone_vol",
-        volume = tonumber(vol) or 0,
+        volume = api_vol or tonumber(vol) or 0,
+        api = (api_vol ~= nil),
     }
 end
 
@@ -351,16 +361,15 @@ function action_set_softvol()
     if vol:match("^%d+$") then
         local v = math.max(0, math.min(100, tonumber(vol)))
         local card = asound_card_num()
+        local uci = require "luci.model.uci".cursor()
+        local port = uci:get("owntone", "owntone", "port") or "3689"
+        local code = luci.sys.exec(string.format(
+            "curl -s -o /dev/null -w '%%{http_code}' -X PUT 'http://127.0.0.1:%s/api/player/volume?volume=%d' 2>/dev/null", port, v))
+        local api_ok = code:match("204") ~= nil
         local rc = luci.sys.call("amixer -c " .. card .. " sset owntone_vol " .. tostring(v) .. "% unmute >/dev/null 2>&1")
-        ok = (rc == 0)
-        if ok then
-            -- 同步给 OwnTone 的软件音量，避免它下次把自己的旧音量写回这个控件
-            local uci = require "luci.model.uci".cursor()
-            local port = uci:get("owntone", "owntone", "port") or "3689"
-            luci.sys.exec(string.format(
-                "curl -s -o /dev/null -X PUT 'http://127.0.0.1:%s/api/player/volume?volume=%d' 2>/dev/null", port, v))
-        else
-            err = "设置 SOFTVOL 失败（控件可能不存在，先播放一次再试）"
+        ok = api_ok or (rc == 0)
+        if not ok then
+            err = "设置音量失败（OwnTone 或 SOFTVOL 控件不可用）"
         end
     else
         err = "音量值无效"
