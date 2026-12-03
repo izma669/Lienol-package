@@ -170,7 +170,7 @@ daemon_loop() {
 }
 
 
-# 输出当前状态（给 LuCI 页面实时显示用）：OwnTone 音量、物理声卡音量、SOFTVOL、当前命中时段
+# 输出当前状态（给 LuCI 页面实时显示用）：OwnTone 音量、物理声卡音量、owntone_vol、当前命中时段
 status_json() {
 	local port vol card ctl hw soft now dow slot slot_s slot_e slot_v slot_t
 	port=$(cfg port); [ -n "$port" ] || port=3689
@@ -199,7 +199,7 @@ status_json() {
 
 	hw=-1; soft=-1
 	[ -n "$ctl" ] && hw=$(amixer -c "$card" sget "$ctl" 2>/dev/null | sed -n 's/.*\[\([0-9][0-9]*\)%\].*/\1/p' | head -n 1)
-	soft=$(amixer -c "$card" sget Softvol 2>/dev/null | sed -n 's/.*\[\([0-9][0-9]*\)%\].*/\1/p' | head -n 1)
+	soft=$(amixer -c "$card" sget owntone_vol 2>/dev/null | sed -n 's/.*\[\([0-9][0-9]*\)%\].*/\1/p' | head -n 1)
 	[ -n "$hw" ] || hw=-1
 	[ -n "$soft" ] || soft=-1
 

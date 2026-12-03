@@ -49,8 +49,8 @@ mpd {
 audio {
     nickname = "Local Audio Output"
     type = "alsa"
-    card = "softvol"
-    mixer = "Softvol"
+    card = "owntone_vol"
+    mixer = "owntone_vol"
     mixer_device = "hw:0"
 }
 EOF
@@ -228,11 +228,11 @@ ensure_softvol() {
 	esac
 	[ -z "$num" ] && num=0
 
-	if amixer -c "$num" scontrols 2>/dev/null | grep -q "'Softvol'"; then
+	if amixer -c "$num" scontrols 2>/dev/null | grep -q "'owntone_vol'"; then
 		return 0
 	fi
 
-	if [ ! -f "$conf" ] || ! grep -q 'pcm.softvol' "$conf" || ! grep -q 'name "Softvol"' "$conf"; then
+	if [ ! -f "$conf" ] || ! grep -q 'pcm.owntone_vol' "$conf" || ! grep -q 'name "owntone_vol"' "$conf"; then
 		[ -f "$conf" ] && cp -f "$conf" "$conf.bak-$(date +%Y%m%d-%H%M%S)"
 		cat > "$conf" <<EOF
 defaults.pcm.dmix.rate 44100
@@ -262,11 +262,11 @@ ctl.dmixer {
     card $card
 }
 
-pcm.softvol {
+pcm.owntone_vol {
     type softvol
     slave.pcm "plug:dmixer"
     control {
-        name "Softvol"
+        name "owntone_vol"
         card $card
     }
 }
@@ -275,14 +275,14 @@ EOF
 		logger -t owntone "softvol: 已按声卡 $card 重建 /etc/asound.conf"
 	fi
 
-	aplay -D softvol /dev/zero -d 1 >/dev/null 2>&1
+	aplay -D owntone_vol /dev/zero -d 1 >/dev/null 2>&1
 	sleep 1
 
-	if amixer -c "$num" scontrols 2>/dev/null | grep -q "'Softvol'"; then
+	if amixer -c "$num" scontrols 2>/dev/null | grep -q "'owntone_vol'"; then
 		logger -t owntone "softvol: 控件就绪 (card=$num)"
 		return 0
 	fi
-	logger -t owntone "softvol: 重建后仍未找到 Softvol 控件"
+	logger -t owntone "softvol: 重建后仍未找到 owntone_vol 控件"
 	return 1
 }
 

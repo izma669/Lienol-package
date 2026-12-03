@@ -21,67 +21,9 @@ s:tab("basic", translate("基本设置"))
 s:tab("advanced", translate("高级设置"))
 s:tab("logs",     translate("日志查看"))
 
--- ==================== 播放控制选项 ====================
-local snd_vol = s:taboption("playback", DummyValue, "_snd_vol", translate("物理声卡音量控制"))
-snd_vol.rawhtml = true
-snd_vol.default = [[
-<div style="padding: 10px 0;">
-    <div style="display: flex; align-items: center; gap: 12px; max-width: 400px;">
-        <input type="range" id="hw_vol_slider" min="0" max="100" value="50" 
-               style="flex: 1; cursor: pointer;"
-               oninput="document.getElementById('hw_vol_val').innerText = this.value + '%'"
-               onchange="window.applyHwVolume(this.value)">
-        <span id="hw_vol_val" style="font-weight: bold; width: 45px; text-align: right;">--%</span>
-    </div>
-    <div id="snd_info" style="color: #666; font-size: 13px; margin-top: 6px;">正在读取声卡信息...</div>
-</div>
-<script type="text/javascript">
-    window.currentCard = "0";
-    window.currentControl = "Headphone";
-    window.owntoneBaseUrl = '/cgi-bin/luci/admin/nas/owntone';
 
-    window.loadSoundcardInfo = function() {
-        var xhr = new XMLHttpRequest();
-        xhr.open('GET', window.owntoneBaseUrl + '/get_soundcard_info', true);
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === 4 && xhr.status === 200) {
-                try {
-                    var res = JSON.parse(xhr.responseText);
-                    if (res.success) {
-                        window.currentCard = res.card;
-                        window.currentControl = res.control;
-                        var infoEl = document.getElementById('snd_info');
-                        if (infoEl) {
-                            infoEl.innerHTML = '当前声卡: <b>' + res.name + '</b> (hw:' + res.card + ') | 控制项: <b>' + res.control + '</b>';
-                        }
-                        var sliderEl = document.getElementById('hw_vol_slider');
-                        var valEl = document.getElementById('hw_vol_val');
-                        if (typeof res.volume === 'number') {
-                            if (sliderEl) sliderEl.value = res.volume;
-                            if (valEl) valEl.innerText = res.volume + '%';
-                        }
-                    }
-                } catch(e) {}
-            }
-        };
-        xhr.send();
-    };
-
-    window.applyHwVolume = function(val) {
-        var xhr = new XMLHttpRequest();
-        xhr.open('POST', window.owntoneBaseUrl + '/set_volume', true);
-        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-        xhr.send('volume=' + val + '&card=' + window.currentCard + '&control=' + window.currentControl);
-    };
-
-    setTimeout(window.loadSoundcardInfo, 300);
-    setInterval(function(){ var s=document.getElementById('hw_vol_slider'); if (s && document.activeElement === s) return; window.loadSoundcardInfo(); }, 3000);
-</script>
-]]
-
--- SOFTVOL 软件音量（asound.conf 里 softvol 控件，紧挨着物理声卡音量）
-local softvol = s:taboption("playback", DummyValue, "_softvol_vol", translate("SOFTVOL 音量控制"))
+-- SOFTVOL 软件音量（asound.conf 里 owntone_vol 控件，紧挨着物理声卡音量）
+local softvol = s:taboption("playback", DummyValue, "_softvol_vol", translate("owntone_vol 音量控制"))
 softvol.rawhtml = true
 softvol.default = [[
 <div style="padding: 4px 0 12px 0;">
@@ -92,7 +34,7 @@ softvol.default = [[
                onchange="window.applySoftvolVolume(this.value)">
         <span id="sv_vol_val" style="font-weight: bold; width: 45px; text-align: right;">--%</span>
     </div>
-    <div id="sv_info" style="color: #666; font-size: 13px; margin-top: 6px;">正在读取 SOFTVOL 音量...</div>
+    <div id="sv_info" style="color: #666; font-size: 13px; margin-top: 6px;">正在读取 owntone_vol 音量...</div>
 </div>
 <script type="text/javascript">
 (function() {
@@ -107,7 +49,7 @@ softvol.default = [[
             s.disabled = false;
             s.value = res.volume;
             if (v) v.innerText = res.volume + '%';
-            if (i) i.innerHTML = '当前声卡: <b>hw:' + res.card + '</b> | 控制项: <b>Softvol</b>（软件音量）';
+            if (i) i.innerHTML = '当前声卡: <b>hw:' + res.card + '</b> | 控制项: <b>owntone_vol</b>（软件音量）';
         } else {
             s.disabled = true;
             if (v) v.innerText = '--%';
@@ -816,8 +758,8 @@ snd_refresh.default = [[
 <div style="padding: 10px 0;">
     <button type="button" class="cbi-button cbi-button-action" id="refresh_snd_btn" onclick="refreshSoundcard()">刷新并自动配置声卡</button>
     <div style="color: #888; font-size: 12px; line-height: 1.7; margin-top: 8px;">
-        <b>作用：</b>检测当前 USB 声卡的型号和编号，自动将声卡信息和独立音量控制（softvol）写入 <code>/etc/asound.conf</code>，并重启 OwnTone、AirPlay、DLNA 服务。<br>
-        <b>使用时机：</b>仅在<b>更换 USB 声卡后手动点击一次</b>。平时调节音量请直接用上方“物理声卡音量控制”滑块。
+        <b>作用：</b>检测当前 USB 声卡的型号和编号，自动将声卡信息和独立音量控制（owntone_vol）写入 <code>/etc/asound.conf</code>，并重启 OwnTone、AirPlay、DLNA 服务。<br>
+        <b>使用时机：</b>仅在<b>更换 USB 声卡后手动点击一次</b>。平时调节音量请到「服务 → 音频处理 → 输出」页面。
     </div>
 </div>
 <script type="text/javascript">
@@ -865,52 +807,6 @@ snd_refresh.default = [[
         };
         xhr.send();
     };
-</script>
-]]
-
-local usb_fix = s:taboption("advanced", DummyValue, "_usb_fix", translate("恢复 USB 声卡（重新绑定驱动）"))
-usb_fix.rawhtml = true
-usb_fix.default = [[
-<div style="padding: 10px 0;">
-    <button type="button" class="cbi-button cbi-button-apply" id="usb_fix_btn" onclick="fixUsbAudio()">恢复 USB 声卡</button>
-    <span id="usb_fix_msg" style="margin-left:10px;color:#888;font-size:12px;"></span>
-    <div style="color:#888;font-size:12px;line-height:1.7;margin-top:8px;">
-        <b>作用：</b>VirtualHere 共享过 USB 声卡后，内核可能不会自动把接口绑回 snd-usb-audio，导致“没有声卡”。<br>
-        本按钮会：解绑接口 → 重载 snd-usb-audio → 绑回音频控制接口 → 重启 OwnTone / AirPlay / DLNA。<br>
-        <b>不用重启路由器</b>，几秒钟完成。
-    </div>
-</div>
-<script type="text/javascript">
-window.fixUsbAudio = function() {
-    var btn = document.getElementById('usb_fix_btn');
-    var msg = document.getElementById('usb_fix_msg');
-    if (!btn) return;
-    btn.disabled = true;
-    var old = btn.innerText;
-    btn.innerText = '处理中...';
-    if (msg) msg.innerText = '';
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', window.owntoneBaseUrl + '/usb_audio_refresh', true);
-    xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState !== 4) return;
-        btn.disabled = false;
-        btn.innerText = old;
-        try {
-            var r = JSON.parse(xhr.responseText);
-            if (r.success) {
-                if (msg) { msg.style.color = '#0a8f2c'; msg.innerText = '已恢复：' + (r.pcm || '').split('\n')[0]; }
-                alert('USB 声卡已恢复，服务已重启。');
-            } else {
-                if (msg) { msg.style.color = '#d9534f'; msg.innerText = '未能恢复，请确认声卡已插好'; }
-                alert('未能恢复声卡，请看下方 ALSA 诊断。');
-            }
-        } catch (e) {
-            if (msg) { msg.style.color = '#d9534f'; msg.innerText = '请求失败'; }
-        }
-    };
-    xhr.send();
-};
 </script>
 ]]
 

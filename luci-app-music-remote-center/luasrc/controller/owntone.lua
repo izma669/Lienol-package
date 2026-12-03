@@ -306,17 +306,17 @@ end
 
 local function softvol_state()
     local card = asound_card_num()
-    local out = luci.sys.exec("amixer -c " .. card .. " sget Softvol 2>/dev/null") or ""
-    if not out:match("Softvol") then
+    local out = luci.sys.exec("amixer -c " .. card .. " sget owntone_vol 2>/dev/null") or ""
+    if not out:match("owntone_vol") then
         -- softvol 控件要等 softvol 设备被打开一次之后才会出现
-        luci.sys.exec("aplay -D softvol /dev/zero -d 1 >/dev/null 2>&1")
-        out = luci.sys.exec("amixer -c " .. card .. " sget Softvol 2>/dev/null") or ""
+        luci.sys.exec("aplay -D owntone_vol /dev/zero -d 1 >/dev/null 2>&1")
+        out = luci.sys.exec("amixer -c " .. card .. " sget owntone_vol 2>/dev/null") or ""
     end
     local vol = out:match("%[(%d+)%%%]")
     return {
         available = (vol ~= nil),
         card = card,
-        control = "Softvol",
+        control = "owntone_vol",
         volume = tonumber(vol) or 0,
     }
 end
@@ -340,7 +340,7 @@ function action_set_softvol()
     if vol:match("^%d+$") then
         local v = math.max(0, math.min(100, tonumber(vol)))
         local card = asound_card_num()
-        local rc = luci.sys.call("amixer -c " .. card .. " sset Softvol " .. tostring(v) .. "% unmute >/dev/null 2>&1")
+        local rc = luci.sys.call("amixer -c " .. card .. " sset owntone_vol " .. tostring(v) .. "% unmute >/dev/null 2>&1")
         ok = (rc == 0)
         if ok then
             -- 同步给 OwnTone 的软件音量，避免它下次把自己的旧音量写回这个控件
@@ -537,6 +537,19 @@ defaults.pcm.dmix.format S16_LE
 
 pcm.!default {
     type plug
+    slave.pcm "eq"
+}
+
+pcm.eq {
+    type equal
+    controls "/etc/alsaequal.bin"
+    library "/usr/lib/ladspa/eq10.so"
+    module "eq10"
+    slave.pcm "eqout"
+}
+
+pcm.eqout {
+    type plug
     slave.pcm "dmixer"
 }
 
@@ -559,19 +572,36 @@ ctl.dmixer {
     card %s
 }
 
-pcm.softvol {
+pcm.owntone_vol {
     type softvol
-    slave.pcm "plug:dmixer"
+    slave.pcm "owntone_in"
     control {
-        name "Softvol"
+        name "owntone_vol"
         card %s
     }
 }
-]], card_name, card_name, card_name)
+
+pcm.owntone_in {
+    type plug
+    slave.pcm "eq"
+}
+
+ctl.!default {
+    type hw
+    card %s
+}
+
+ctl.equal {
+    type equal
+    controls "/etc/alsaequal.bin"
+    library "/usr/lib/ladspa/eq10.so"
+    module "eq10"
+}
+]], card_name, card_name, card_name, card_name)
 
     fs.writefile("/etc/asound.conf", new_conf)
 
-    sys.exec("aplay -D softvol /dev/zero -d 1 >/dev/null 2>&1")
+    sys.exec("aplay -D owntone_vol /dev/zero -d 1 >/dev/null 2>&1")
     sys.exec("/etc/init.d/owntone restart >/dev/null 2>&1")
     sys.exec("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
     sys.exec("/etc/init.d/gmediarender restart >/dev/null 2>&1")

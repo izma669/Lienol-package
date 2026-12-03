@@ -1,0 +1,5 @@
+config audioeq
+	option card 'Headset'
+	option bypass_owntone '0'
+	option bypass_airplay '0'
+	option bypass_gmrender '0'
