@@ -128,6 +128,14 @@ local function yaml_write(card)
 		add("    type: Biquad")
 		add(string.format("    parameters: {type: Peaking, freq: %d, gain: %.2f, q: 1.4}", EQ_FREQS[i], gain))
 	end
+	local bass = ((tonumber(cfg_get("bass", "50")) or 50) - 50) * 0.24
+	local treble = ((tonumber(cfg_get("treble", "50")) or 50) - 50) * 0.24
+	local pregain = ((tonumber(cfg_get("gain", "50")) or 50) - 50) * 0.24
+	local delay = tonumber(cfg_get("delay", "0")) or 0
+	add(string.format("  bass: {type: Biquad, parameters: {type: Lowshelf, freq: 100, gain: %.2f, q: 0.7}}", bass))
+	add(string.format("  treble: {type: Biquad, parameters: {type: Highshelf, freq: 8000, gain: %.2f, q: 0.7}}", treble))
+	add(string.format("  pregain: {type: Gain, parameters: {gain: %.2f}}", pregain))
+	add(string.format("  delay: {type: Delay, parameters: {delay: %d, unit: ms, subsample: false}}", delay))
 	add("")
 	add("mixers:")
 	add("  stereo:")
@@ -151,7 +159,7 @@ local function yaml_write(card)
 	add("    name: stereo")
 	add("  - type: Filter")
 	add("    channels: [0, 1]")
-	add("    names: [eq0, eq1, eq2, eq3, eq4, eq5, eq6, eq7, eq8, eq9]")
+	add("    names: [bass, eq0, eq1, eq2, eq3, eq4, eq5, eq6, eq7, eq8, eq9, treble, pregain, delay]")
 	fs.writefile(YAML_FILE, table.concat(out, "\n") .. "\n")
 end
 
@@ -237,6 +245,8 @@ function action_status()
 		eq = eq and true or false, eq_ready = eq_ready,
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands,
+		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50,
+			gain = tonumber(cfg_get("gain", "50")) or 50, delay = tonumber(cfg_get("delay", "0")) or 0 },
 	})
 end
 
@@ -248,6 +258,16 @@ function action_apply()
 		if not v or v < 0 or v > 100 then v = 50 end
 		vals[i] = math.floor(v)
 		cfg_set("eq_b" .. i, tostring(vals[i]))
+	end
+	for i, key in ipairs({ "bass", "treble", "gain", "delay" }) do
+		local v = tonumber(luci.http.formvalue("t" .. (i - 1)))
+		if not v then v = (key == "delay") and 0 or 50 end
+		if key == "delay" then
+			v = math.max(0, math.min(100, v))
+		else
+			v = math.max(0, math.min(100, v))
+		end
+		cfg_set(key, tostring(math.floor(v)))
 	end
 	yaml_write(current_card() or "")
 	sys.call("kill -HUP $(pidof camilladsp) >/dev/null 2>&1")
