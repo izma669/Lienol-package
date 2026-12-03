@@ -92,6 +92,7 @@
 		<span id="vol_hw_v">80%</span>
 		<span id="vol_ctl" style="color:#888;font-size:12px;margin-left:8px;"></span>
 	</div>
+	<div style="margin-top:8px;color:#666;">输出格式：<span id="out_signal">—</span></div>
 	<div style="margin-top:10px;">
 		<button type="button" class="cbi-button" id="btn_usb">恢复 USB 声卡（重新绑定驱动）</button>
 		<span id="usb_msg" style="margin-left:8px;color:#666;"></span>
@@ -368,6 +369,24 @@
 			setTimeout(loadStatus, 1000);
 		});
 	};
+
+	function loadOutput(){
+		var x = new XMLHttpRequest();
+		x.open('GET', '<%=url("admin/services/audiodsp/output_signal")%>?_=' + Date.now(), true);
+		x.onreadystatechange = function(){
+			if (x.readyState !== 4 || x.status !== 200) return;
+			try {
+				var r = JSON.parse(x.responseText);
+				var el = document.getElementById('out_signal');
+				if (!el) return;
+				if (r.state === 'open') el.textContent = r.rate + ' Hz / ' + r.format + ' / ' + r.channels + ' 声道';
+				else el.textContent = '未打开';
+			} catch(e) {}
+		};
+		x.send();
+	}
+	loadOutput();
+	setInterval(loadOutput, 3000);
 
 	loadStatus();
 })();

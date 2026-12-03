@@ -412,6 +412,30 @@ function action_route()
 	luci.http.write_json({ ok = true, bypass = bypass })
 end
 
+function action_output_signal()
+	local fs = require "nixio.fs"
+	local card = current_card() or ""
+	local cards = fs.readfile("/proc/asound/cards") or ""
+	local num = nil
+	for n, name in cards:gmatch("(%d+)%s+%[([^%]]+)%]") do
+		if name:gsub("%s+$", "") == card then num = n; break end
+	end
+	local res = { ok = true, card = card, state = "closed" }
+	if num then
+		local txt = fs.readfile("/proc/asound/card" .. num .. "/pcm0p/sub0/hw_params") or ""
+		if txt:match("closed") then
+			res.state = "closed"
+		else
+			res.state = "open"
+			res.format = txt:match("format:%s*(%S+)") or ""
+			res.channels = tonumber(txt:match("channels:%s*(%d+)")) or 0
+			res.rate = tonumber(txt:match("rate:%s*(%d+)")) or 0
+		end
+	end
+	luci.http.prepare_content("application/json")
+	luci.http.write_json(res)
+end
+
 function action_card()
 	local sys = require "luci.sys"
 	local name = luci.http.formvalue("name") or ""
@@ -470,6 +494,7 @@ function index()
 	entry({"admin", "services", "audiodsp", "mode"}, call("action_mode")).leaf = true
 	entry({"admin", "services", "audiodsp", "route"}, call("action_route")).leaf = true
 	entry({"admin", "services", "audiodsp", "card"}, call("action_card")).leaf = true
+	entry({"admin", "services", "audiodsp", "output_signal"}, call("action_output_signal")).leaf = true
 	entry({"admin", "services", "audiodsp", "volume"}, call("action_volume")).leaf = true
 	entry({"admin", "services", "audiodsp", "usb"}, call("action_usb_audio")).leaf = true
 end
