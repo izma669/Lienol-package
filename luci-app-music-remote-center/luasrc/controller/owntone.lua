@@ -551,7 +551,13 @@ function action_refresh_soundcard()
         if first then control_name = first end
     end
 
-    local new_conf = string.format([[
+    local use_camilla = fs.access("/usr/bin/camilladsp") and
+        sys.call("pidof camilladsp >/dev/null 2>&1") == 0 and
+        cards:find("Loopback", 1, true) ~= nil
+
+    local new_conf
+    if use_camilla then
+        new_conf = string.format([[
 defaults.pcm.dmix.rate 44100
 defaults.pcm.dmix.format S16_LE
 
@@ -588,6 +594,56 @@ ctl.!default {
     card %s
 }
 ]], card_name, card_name)
+    else
+        new_conf = string.format([[
+defaults.pcm.dmix.rate 44100
+defaults.pcm.dmix.format S16_LE
+
+pcm.!default {
+    type plug
+    slave.pcm "dmixer"
+}
+
+pcm.dmixer {
+    type dmix
+    ipc_key 1024
+    ipc_perm 0666
+    slave {
+        pcm "hw:%s,0"
+        period_time 0
+        period_size 1024
+        buffer_size 8192
+        rate 44100
+        format S16_LE
+    }
+    bindings { 0 0 1 1 }
+}
+
+ctl.dmixer {
+    type hw
+    card %s
+}
+
+pcm.owntone_vol {
+    type softvol
+    slave.pcm "owntone_in"
+    control {
+        name "owntone_vol"
+        card %s
+    }
+}
+
+pcm.owntone_in {
+    type plug
+    slave.pcm "dmixer"
+}
+
+ctl.!default {
+    type hw
+    card %s
+}
+]], card_name, card_name, card_name, card_name)
+    end
 
     fs.writefile("/etc/asound.conf", new_conf)
 
@@ -602,7 +658,8 @@ ctl.!default {
     luci.http.prepare_content("application/json")
     luci.http.write_json({
         success = true, card = card_num, name = card_name,
-        control = control_name, volume = tonumber(vol)
+        control = control_name, volume = tonumber(vol),
+        backend = use_camilla and "camilla" or "direct"
     })
 end
 
