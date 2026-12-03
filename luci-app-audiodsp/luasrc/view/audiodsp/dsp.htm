@@ -67,10 +67,11 @@
 	</div>
 	<div style="margin-top:8px;">
 		<button type="button" class="cbi-button cbi-button-apply" id="btn_fx">应用效果</button>
+		<button type="button" class="cbi-button" id="btn_fx_restart" style="margin-left:8px;">重启播放服务</button>
 		<span id="fx_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
 	<div style="font-size:12px;color:#888;margin-top:6px;">
-		效果串联在 EQ 之后；应用会重启 OwnTone / AirPlay / DLNA 服务，几秒后生效。
+		效果串联在 EQ 之后；「应用效果」只保存配置，不重启服务。点「重启播放服务」立即生效，或等服务下次启动。
 	</div>
 </fieldset>
 
@@ -286,10 +287,22 @@
 			var cb = document.getElementById('fx_' + k);
 			body += (body ? '&' : '') + 'fx_' + k + '=' + (cb && cb.checked ? '1' : '0');
 		});
-		if (msg) msg.textContent = '正在应用并重启服务…';
+		if (msg) msg.textContent = '正在保存…';
 		post('<%=url("admin/services/audiodsp/fx")%>', body, function(r){
-			if (msg) msg.textContent = (r && r.ok) ? '已应用' : '失败';
-			setTimeout(loadStatus, 1500);
+			if (msg) msg.textContent = (r && r.ok) ? '已保存，重启播放服务后生效' : '失败';
+			setTimeout(loadStatus, 800);
+		});
+	};
+
+	document.getElementById('btn_fx_restart').onclick = function(){
+		var msg = document.getElementById('fx_msg');
+		var b = this;
+		b.disabled = true;
+		if (msg) msg.textContent = '正在重启播放服务…';
+		post('<%=url("admin/services/audiodsp/restart")%>', '', function(r){
+			b.disabled = false;
+			if (msg) msg.textContent = (r && r.ok) ? '已重启' : '失败';
+			setTimeout(loadStatus, 2000);
 		});
 	};
 
