@@ -49,7 +49,7 @@ end
 local function asound_template(card, f)
 	local function route(mode)
 		if mode == "off" then return "null" end
-		return (mode == "bypass") and "dmixer" or "eq"
+		return "hw:Loopback,0,0"
 	end
 
 	return string.format([[defaults.pcm.dmix.rate 44100
@@ -57,20 +57,12 @@ defaults.pcm.dmix.format S16_LE
 
 pcm.!default {
     type plug
-    slave.pcm "eq"
+    slave.pcm "camilla_in"
 }
 
-pcm.eq {
-    type equal
-    controls "/etc/alsaequal.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Eq10"
-    slave.pcm "eqout"
-}
-
-pcm.eqout {
+pcm.camilla_in {
     type plug
-    slave.pcm "dmixer"
+    slave.pcm "hw:Loopback,0,0"
 }
 
 pcm.null {
@@ -100,39 +92,67 @@ pcm.in_gmrender {
     slave.pcm "%s"
 }
 
-pcm.dmixer {
-    type dmix
-    ipc_key 1024
-    ipc_perm 0666
-    slave {
-        pcm "hw:%s,0"
-        period_time 0
-        period_size 1024
-        buffer_size 8192
-        rate 44100
-        format S16_LE
-    }
-    bindings { 0 0 1 1 }
-}
-
-ctl.dmixer {
-    type hw
-    card %s
-}
-
 ctl.!default {
     type hw
     card %s
 }
+]], card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender), card)
+end
 
-ctl.equal {
-    type equal
-    controls "/etc/alsaequal.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Eq10"
-}
-]], card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender),
-   card, card, card)
+local YAML_FILE = "/etc/camilladsp.yml"
+local EQ_FREQS = { 31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 }
+
+local function yaml_write(card)
+	local fs = require "nixio.fs"
+	local out = {}
+	local function add(l) out[#out + 1] = l end
+	add("devices:")
+	add("  samplerate: 44100")
+	add("  chunksize: 1024")
+	add("  capture:")
+	add("    type: Alsa")
+	add("    channels: 2")
+	add('    device: "hw:Loopback,1,0"')
+	add("    format: S16_LE")
+	add("  playback:")
+	add("    type: Alsa")
+	add("    channels: 2")
+	add('    device: "hw:' .. (card ~= "" and card or "audio") .. ',0"')
+	add("    format: S16_LE")
+	add("")
+	add("filters:")
+	for i = 1, 10 do
+		local v = tonumber(cfg_get("eq_b" .. (i - 1), "50")) or 50
+		local gain = (v - 50) * 0.24
+		add(string.format("  eq%d:", i - 1))
+		add("    type: Biquad")
+		add(string.format("    parameters: {type: Peaking, freq: %d, gain: %.2f, q: 1.4}", EQ_FREQS[i], gain))
+	end
+	add("")
+	add("mixers:")
+	add("  stereo:")
+	add("    channels:")
+	add("      in: 2")
+	add("      out: 2")
+	add("    mapping:")
+	add("      - dest: 0")
+	add("        sources:")
+	add("          - channel: 0")
+	add("            gain: 0")
+	add("            inverted: false")
+	add("      - dest: 1")
+	add("        sources:")
+	add("          - channel: 1")
+	add("            gain: 0")
+	add("            inverted: false")
+	add("")
+	add("pipeline:")
+	add("  - type: Mixer")
+	add("    name: stereo")
+	add("  - type: Filter")
+	add("    channels: [0, 1]")
+	add("    names: [eq0, eq1, eq2, eq3, eq4, eq5, eq6, eq7, eq8, eq9]")
+	fs.writefile(YAML_FILE, table.concat(out, "\n") .. "\n")
 end
 
 local function regenerate()
@@ -193,18 +213,13 @@ function action_status()
 	end
 
 	local bands = {}
-	for i, name in ipairs(BANDS) do
-		local v = 50
-		local out = sys.exec("amixer -D equal sget '" .. name .. "' 2>/dev/null") or ""
-		local p = out:match("%[(%d+)%%%]")
-		if p then v = tonumber(p) end
-		bands[i] = v
+	for i = 1, 10 do
+		bands[i] = tonumber(cfg_get("eq_b" .. (i - 1), "50")) or 50
 	end
 
 	local fs = require "nixio.fs"
-	local eq = fs.access("/usr/lib/alsa-lib/libasound_module_pcm_equal.so") and
-		fs.access("/usr/lib/ladspa/caps.so")
-	local eq_ready = (sys.exec("amixer -D equal scontrols 2>/dev/null") or ""):find("31 Hz") ~= nil
+	local eq = fs.access("/usr/bin/camilladsp") and fs.access(YAML_FILE)
+	local eq_ready = sys.call("pidof camilladsp >/dev/null 2>&1") == 0
 
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({
@@ -216,16 +231,18 @@ end
 
 function action_apply()
 	local sys = require "luci.sys"
-	for i, name in ipairs(BANDS) do
-		local v = tonumber(luci.http.formvalue("b" .. (i - 1)))
-		if v and v >= 0 and v <= 100 then
-			sys.call("amixer -q -D equal sset '" .. name .. "' " .. math.floor(v) .. " 2>/dev/null")
-		end
+	local vals = {}
+	for i = 0, 9 do
+		local v = tonumber(luci.http.formvalue("b" .. i))
+		if not v or v < 0 or v > 100 then v = 50 end
+		vals[i] = math.floor(v)
+		cfg_set("eq_b" .. i, tostring(vals[i]))
 	end
+	yaml_write(current_card() or "")
+	sys.call("kill -HUP $(pidof camilladsp) >/dev/null 2>&1")
 	luci.http.prepare_content("application/json")
-	luci.http.write_json({ ok = true })
+	luci.http.write_json({ ok = true, bands = vals })
 end
-
 
 function action_mode()
 	local sys = require "luci.sys"
@@ -309,7 +326,8 @@ function action_card()
 	end
 	cfg_set("card", name)
 	regenerate()
-	sys.exec("aplay -D owntone_vol /dev/zero -d 1 >/dev/null 2>&1")
+	yaml_write(name)
+	sys.exec("/etc/init.d/camilladsp restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/owntone restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/gmediarender restart >/dev/null 2>&1")

@@ -537,39 +537,16 @@ defaults.pcm.dmix.format S16_LE
 
 pcm.!default {
     type plug
-    slave.pcm "eq"
+    slave.pcm "camilla_in"
 }
 
-pcm.eq {
-    type equal
-    controls "/etc/alsaequal.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Eq10"
-    slave.pcm "eqout"
-}
-
-pcm.eqout {
+pcm.camilla_in {
     type plug
-    slave.pcm "dmixer"
+    slave.pcm "hw:Loopback,0,0"
 }
 
-pcm.dmixer {
-    type dmix
-    ipc_key 1024
-    ipc_perm 0666
-    slave {
-        pcm "hw:%s,0"
-        period_time 0
-        period_size 1024
-        buffer_size 8192
-        rate 44100
-        format S16_LE
-    }
-    bindings { 0 0 1 1 }
-}
-ctl.dmixer {
-    type hw
-    card %s
+pcm.null {
+    type null
 }
 
 pcm.owntone_vol {
@@ -583,21 +560,14 @@ pcm.owntone_vol {
 
 pcm.owntone_in {
     type plug
-    slave.pcm "eq"
+    slave.pcm "hw:Loopback,0,0"
 }
 
 ctl.!default {
     type hw
     card %s
 }
-
-ctl.equal {
-    type equal
-    controls "/etc/alsaequal.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Eq10"
-}
-]], card_name, card_name, card_name, card_name)
+]], card_name, card_name)
 
     fs.writefile("/etc/asound.conf", new_conf)
 
