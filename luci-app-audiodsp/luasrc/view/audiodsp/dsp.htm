@@ -113,6 +113,7 @@
 	var inputsBox = document.getElementById('inputs');
 	var bandsBox = document.getElementById('bands');
 	var bandInputs = [];
+	var bandsDirty = false;
 
 	function post(url, body, cb){
 		var x = new XMLHttpRequest();
@@ -139,6 +140,7 @@
 		bandsBox.appendChild(col);
 		var inp = col.querySelector('input');
 		inp.oninput = function(){
+			bandsDirty = true;
 			document.getElementById('bv' + this.getAttribute('data-i')).textContent = this.value;
 		};
 		bandInputs.push(inp);
@@ -174,7 +176,7 @@
 	for (var j = 0; j < btns.length; j++) {
 		btns[j].onclick = function(){
 			var p = this.getAttribute('data-preset');
-			if (PRESETS[p]) setBands(PRESETS[p]);
+			if (PRESETS[p]) { bandsDirty = true; setBands(PRESETS[p]); }
 		};
 	}
 
@@ -242,12 +244,13 @@
 		var msg = document.getElementById('msg');
 		msg.textContent = '应用中…';
 		var eqen = document.getElementById('eq_en');
+		var sentB0 = bandInputs[0] ? bandInputs[0].value : '?';
 		var body = 'eq_on=' + (eqen ? (eqen.checked ? '1' : '0') : '1');
 		for (var i = 0; i < bandInputs.length; i++) body += (i ? '&' : '') + 'b' + i + '=' + bandInputs[i].value;
 		for (var k = 0; k < toneIds.length; k++) body += '&t' + k + '=' + document.getElementById('tone_' + toneIds[k]).value;
 		post('<%=url("admin/services/audiodsp/apply")%>', body, function(r){
-			if (r && r.bands) setBands(r.bands);
-			msg.textContent = (r && r.ok) ? ('已应用' + (r.bands ? ('，31Hz=' + r.bands[0]) : '')) : '失败';
+			if (r && r.bands) { bandsDirty = false; setBands(r.bands); }
+			msg.textContent = (r && r.ok) ? ('已应用：发送31Hz=' + sentB0 + '，返回=' + (r.bands ? r.bands[0] : '?')) : '失败';
 		});
 	};
 
@@ -321,7 +324,7 @@
 			var pend = document.getElementById('eq_pending');
 			if (miss) miss.style.display = r.eq ? 'none' : 'block';
 			if (pend) pend.style.display = (r.eq && !r.eq_ready) ? 'block' : 'none';
-			if (r.bands && r.bands.length === bandInputs.length) setBands(r.bands);
+			if (r.bands && r.bands.length === bandInputs.length && !bandsDirty) setBands(r.bands);
 			if (r.tone) setTone(r.tone);
 			if (typeof r.eq_enabled !== 'undefined') document.getElementById('eq_en').checked = !!r.eq_enabled;
 			if (r.presets) renderPresets(r.presets);

@@ -313,6 +313,12 @@ end
 function action_apply()
 	local sys = require "luci.sys"
 	cfg_set("eq_enabled", luci.http.formvalue("eq_on") == "1" and "1" or "0")
+	local log = io.open("/tmp/eq_apply.log", "a")
+	if log then
+		log:write(os.date("%H:%M:%S") .. " b0=" .. tostring(luci.http.formvalue("b0")) ..
+			" eq_on=" .. tostring(luci.http.formvalue("eq_on")) .. "\n")
+		log:close()
+	end
 	local vals = {}
 	for i = 0, 9 do
 		local v = tonumber(luci.http.formvalue("b" .. i))
