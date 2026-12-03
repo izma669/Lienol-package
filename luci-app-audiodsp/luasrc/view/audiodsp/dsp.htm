@@ -246,7 +246,7 @@
 		var eqen = document.getElementById('eq_en');
 		var sentB0 = bandInputs[0] ? bandInputs[0].value : '?';
 		var body = 'eq_on=' + (eqen ? (eqen.checked ? '1' : '0') : '1');
-		for (var i = 0; i < bandInputs.length; i++) body += (i ? '&' : '') + 'b' + i + '=' + bandInputs[i].value;
+		for (var i = 0; i < bandInputs.length; i++) body += '&b' + i + '=' + bandInputs[i].value;
 		for (var k = 0; k < toneIds.length; k++) body += '&t' + k + '=' + document.getElementById('tone_' + toneIds[k]).value;
 		post('<%=url("admin/services/audiodsp/apply")%>', body, function(r){
 			if (r && r.bands) { bandsDirty = false; setBands(r.bands); }
