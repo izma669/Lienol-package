@@ -325,17 +325,6 @@ function action_apply()
 	luci.http.write_json({ ok = true, bands = vals })
 end
 
-local function owntone_vol()
-	local sys = require "luci.sys"
-	local out = sys.exec("curl -s http://127.0.0.1:3689/api/player 2>/dev/null") or ""
-	return tonumber(out:match('"volume"%s*:%s*(%d+)'))
-end
-
-local function owntone_setvol(v)
-	local sys = require "luci.sys"
-	sys.exec("curl -s -o /dev/null -X PUT 'http://127.0.0.1:3689/api/player/volume?volume=" .. tostring(v) .. "' 2>/dev/null")
-end
-
 function action_mode()
 	local sys = require "luci.sys"
 	local id = luci.http.formvalue("id") or ""
@@ -344,24 +333,12 @@ function action_mode()
 	for _, it in ipairs(INPUTS) do
 		if it.id == id then found = it end
 	end
-	if not found or (mode ~= "dsp" and mode ~= "bypass" and mode ~= "off") then
+	if not found or (mode ~= "dsp" and mode ~= "bypass") then
 		luci.http.prepare_content("application/json")
 		luci.http.write_json({ ok = false, error = "bad request" })
 		return
 	end
 	if id == "owntone" then
-		if mode == "off" then
-			local v = owntone_vol()
-			if v then cfg_set("owntone_saved_vol", tostring(v)) end
-			owntone_setvol(0)
-			cfg_set(found.modekey, "off")
-			cfg_set(found.key, "0")
-			luci.http.prepare_content("application/json")
-			luci.http.write_json({ ok = true, running = service_state(id).running, mode = "off" })
-			return
-		end
-		local saved = tonumber(cfg_get("owntone_saved_vol", ""))
-		if saved then owntone_setvol(saved) end
 		cfg_set(found.modekey, mode)
 		cfg_set(found.key, mode == "bypass" and "1" or "0")
 		luci.http.prepare_content("application/json")
@@ -371,7 +348,6 @@ function action_mode()
 	cfg_set(found.modekey, mode)
 	cfg_set(found.key, mode == "bypass" and "1" or "0")
 	regenerate()
-	-- 关闭模式也保持服务运行，只是把输入接到 null，不停止插件进程
 	sys.call("/etc/init.d/" .. id .. " restart >/dev/null 2>&1")
 	sys.call("sleep 1")
 	local st = service_state(id)
