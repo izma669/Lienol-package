@@ -6,14 +6,10 @@ start() {
 	sleep 3
 	. /lib/functions.sh
 	config_load audioeq
-	local c=0 k=0 r=0 w=0
+	local c=0 k=0
 	config_get_bool c audioeq fx_chorus 0
 	config_get_bool k audioeq fx_compress 0
-	config_get_bool r audioeq fx_reverb 0
-	config_get_bool w audioeq fx_wider 0
 	aplay -D eq /dev/zero -d 1 >/dev/null 2>&1
 	amixer -D fx_chorus sset '03. blend' $([ "$c" = 1 ] && echo 50 || echo 0) >/dev/null 2>&1
 	amixer -D fx_compress sset '03. strength' $([ "$k" = 1 ] && echo 50 || echo 0) >/dev/null 2>&1
-	amixer -D fx_reverb sset '03. blend' $([ "$r" = 1 ] && echo 35 || echo 0) >/dev/null 2>&1
-	amixer -D fx_wider sset '01. width' $([ "$w" = 1 ] && echo 100 || echo 0) >/dev/null 2>&1
 }

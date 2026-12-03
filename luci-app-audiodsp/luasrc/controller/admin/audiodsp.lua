@@ -72,7 +72,7 @@ pcm.eq {
     slave.pcm "fx_chorus"
 }
 
-# 效果器常驻链路，开关只改下面的 mixer 参数，不重写配置、不重启
+# 只保留单输出、稳定的效果器；Scape/Wider 是多输出插件，alsaequal 会崩
 pcm.fx_chorus {
     type equal
     controls "/etc/alsaequal_chorus.bin"
@@ -86,22 +86,6 @@ pcm.fx_compress {
     controls "/etc/alsaequal_compress.bin"
     library "/usr/lib/ladspa/caps.so"
     module "Compress"
-    slave.pcm "fx_reverb"
-}
-
-pcm.fx_reverb {
-    type equal
-    controls "/etc/alsaequal_reverb.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Scape"
-    slave.pcm "fx_wider"
-}
-
-pcm.fx_wider {
-    type equal
-    controls "/etc/alsaequal_wider.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Wider"
     slave.pcm "eqout"
 }
 
@@ -185,20 +169,6 @@ ctl.fx_compress {
     library "/usr/lib/ladspa/caps.so"
     module "Compress"
 }
-
-ctl.fx_reverb {
-    type equal
-    controls "/etc/alsaequal_reverb.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Scape"
-}
-
-ctl.fx_wider {
-    type equal
-    controls "/etc/alsaequal_wider.bin"
-    library "/usr/lib/ladspa/caps.so"
-    module "Wider"
-}
 ]], card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender),
    card, card, card)
 end
@@ -279,7 +249,7 @@ function action_status()
 		eq = eq and true or false, eq_ready = eq_ready,
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands,
-		fx = { chorus = f.fx_chorus, compress = f.fx_compress, reverb = f.fx_reverb, wider = f.fx_wider },
+		fx = { chorus = f.fx_chorus, compress = f.fx_compress },
 	})
 end
 
@@ -302,12 +272,10 @@ local function fx_apply()
 	sys.exec("aplay -D eq /dev/zero -d 1 >/dev/null 2>&1")
 	sys.exec("amixer -D fx_chorus sset '03. blend' " .. (f.fx_chorus and "50" or "0") .. " >/dev/null 2>&1")
 	sys.exec("amixer -D fx_compress sset '03. strength' " .. (f.fx_compress and "50" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_reverb sset '03. blend' " .. (f.fx_reverb and "35" or "0") .. " >/dev/null 2>&1")
-	sys.exec("amixer -D fx_wider sset '01. width' " .. (f.fx_wider and "100" or "0") .. " >/dev/null 2>&1")
-end
+	end
 
 function action_fx()
-	for _, k in ipairs({ "fx_chorus", "fx_compress", "fx_reverb", "fx_wider" }) do
+	for _, k in ipairs({ "fx_chorus", "fx_compress" }) do
 		cfg_set(k, luci.http.formvalue(k) == "1" and "1" or "0")
 	end
 	fx_apply()
