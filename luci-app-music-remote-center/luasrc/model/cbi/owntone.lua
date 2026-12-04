@@ -817,7 +817,7 @@ diag.cfgvalue = function(self, section)
     local ctrls = sys.exec("amixer -c 0 scontrols 2>&1") or ""
     local asound = sys.exec("[ -f /etc/asound.conf ] && cat /etc/asound.conf || echo '(无 asound.conf)'") or ""
     local phys = ""
-    for _, name in cards:gmatch("%d+%s+%[([^%]]+)%]") do
+    for name in cards:gmatch("%d+%s+%[([^%]]+)%]") do
         name = name:gsub("%s+$", "")
         if name ~= "Loopback" then phys = name; break end
     end
