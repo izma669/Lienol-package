@@ -20,6 +20,10 @@ uci_get_by_type() {
 }
 
 gen_config_file() {
+	local conf=/etc/asound.conf
+	local card
+	card=$(sed -n '/pcm\.owntone_vol/,/^}/ s/.*card \([^ 	]*\).*/\1/p' "$conf" 2>/dev/null | head -n 1)
+	[ -n "$card" ] || card="audio"
 
 	# 生成最精简的音频配置，让 OwnTone 使用默认软件音量
 	cat <<-EOF >/var/etc/owntone.conf
@@ -51,7 +55,7 @@ audio {
     type = "alsa"
     card = "owntone_vol"
     mixer = "owntone_vol"
-    mixer_device = "hw:0"
+    mixer_device = "hw:$card"
 }
 EOF
 }
