@@ -49,13 +49,16 @@ end
 
 local function asound_template(card, f)
 	local rate = tonumber(cfg_get("samplerate", "44100")) or 44100
+	local fmt = cfg_get("format", "S16_LE")
+	if fmt ~= "S32_LE" then fmt = "S16_LE" end
 	local function route(mode)
 		if mode == "off" then return "null" end
+		if mode == "bypass" then return "dmixer" end
 		return "camilla_in"
 	end
 
-	return string.format([[defaults.pcm.dmix.rate %d
-defaults.pcm.dmix.format S16_LE
+	local out = string.format([[defaults.pcm.dmix.rate %d
+defaults.pcm.dmix.format @FMT@
 
 pcm.!default {
     type plug
@@ -74,7 +77,7 @@ pcm.dloop {
     slave {
         pcm "hw:Loopback,0,0"
         rate %d
-        format S16_LE
+        format @FMT@
         period_size 1024
         buffer_size 8192
     }
@@ -119,7 +122,7 @@ pcm.dmixer {
     slave {
         pcm "hw:%s,0"
         rate %d
-        format S16_LE
+        format @FMT@
         period_size 1024
         buffer_size 8192
     }
@@ -135,6 +138,7 @@ ctl.!default {
     card %s
 }
 ]], rate, rate, card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender), card, rate, card, card)
+	return (out:gsub("@FMT@", fmt))
 end
 
 local YAML_FILE = "/etc/camilladsp.yml"
@@ -146,7 +150,7 @@ local function presets_load()
 	local jsonc = require "luci.jsonc"
 	local d = jsonc.parse(fs.readfile(PRESET_FILE) or "") or {}
 	local out = {}
-	for i = 1, 3 do
+	for i = 1, 4 do
 		local x = type(d) == "table" and d[i] or nil
 		if type(x) ~= "table" then x = {} end
 		x.name = x.name or ("预设" .. i)
@@ -170,7 +174,7 @@ end
 
 function action_preset()
 	local slot = tonumber(luci.http.formvalue("slot")) or 1
-	if slot < 1 or slot > 3 then slot = 1 end
+	if slot < 1 or slot > 4 then slot = 1 end
 	local op = luci.http.formvalue("op") or ""
 	local p = presets_load()
 	if op == "save" then
@@ -191,6 +195,8 @@ end
 
 local function yaml_write(card)
 	local fs = require "nixio.fs"
+	local fmt = cfg_get("format", "S16_LE")
+	if fmt ~= "S32_LE" then fmt = "S16_LE" end
 	local out = {}
 	local function add(l) out[#out + 1] = l end
 	add("devices:")
@@ -200,12 +206,12 @@ local function yaml_write(card)
 	add("    type: Alsa")
 	add("    channels: 2")
 	add('    device: "hw:Loopback,1,0"')
-	add("    format: S16_LE")
+	add("    format: " .. fmt)
 	add("  playback:")
 	add("    type: Alsa")
 	add("    channels: 2")
 	add('    device: "camilla_out"')
-	add("    format: S16_LE")
+	add("    format: " .. fmt)
 	add("")
 	add("filters:")
 	for i = 1, 10 do
@@ -223,6 +229,38 @@ local function yaml_write(card)
 	add(string.format("  treble: {type: Biquad, parameters: {type: Highshelf, freq: 8000, gain: %.2f, q: 0.7}}", treble))
 	add(string.format("  pregain: {type: Gain, parameters: {gain: %.2f}}", pregain))
 	add(string.format("  delay: {type: Delay, parameters: {delay: %d, unit: ms, subsample: false}}", delay))
+	local bal = tonumber(cfg_get("balance", "50")) or 50
+	local bal_l, bal_r = 0, 0
+	local off = bal - 50
+	if off ~= 0 then
+		local att = -40 * (math.abs(off) / 50) ^ 2
+		if off > 0 then
+			bal_l = att
+		else
+			bal_r = att
+		end
+	end
+	add(string.format("  bal_l: {type: Gain, parameters: {gain: %.2f}}", bal_l))
+	add(string.format("  bal_r: {type: Gain, parameters: {gain: %.2f}}", bal_r))
+	local cf = tonumber(cfg_get("crossfeed", "0")) or 0
+	local cf_gain = -30 + cf * 0.27
+	local wd = tonumber(cfg_get("wide", "0")) or 0
+	local wd_own = wd * 0.026
+	local wd_other = -10.5 - (100 - wd) * 0.3
+	local fx = cfg_get("effect", "off")
+	local fx_filter = nil
+	if fx == "bass" then
+		add("  fx_bass: {type: Biquad, parameters: {type: Lowshelf, freq: 90, gain: 6.00, q: 0.7}}")
+		fx_filter = "fx_bass"
+	elseif fx == "vocal" then
+		add("  fx_vocal: {type: Biquad, parameters: {type: Peaking, freq: 2500, gain: 4.00, q: 1.0}}")
+		fx_filter = "fx_vocal"
+	elseif fx == "night" then
+		add("  fx_night: {type: Loudness, parameters: {reference_level: -25, high_boost: 8, low_boost: 10}}")
+		fx_filter = "fx_night"
+	elseif fx == "surround" then
+		add("  fx_delay: {type: Delay, parameters: {delay: 12, unit: ms, subsample: false}}")
+	end
 	add("")
 	add("mixers:")
 	add("  stereo:")
@@ -233,13 +271,39 @@ local function yaml_write(card)
 	add("      - dest: 0")
 	add("        sources:")
 	add("          - channel: 0")
-	add("            gain: 0")
+	if fx == "wide" then
+		add(string.format("            gain: %.2f", wd_own))
+	else
+		add("            gain: 0")
+	end
 	add("            inverted: false")
+	if fx == "crossfeed" or fx == "surround" then
+		add("          - channel: 1")
+		add(string.format("            gain: %.2f", cf_gain))
+		add("            inverted: false")
+	elseif fx == "wide" then
+		add("          - channel: 1")
+		add(string.format("            gain: %.2f", wd_other))
+		add("            inverted: true")
+	end
 	add("      - dest: 1")
 	add("        sources:")
 	add("          - channel: 1")
-	add("            gain: 0")
+	if fx == "wide" then
+		add(string.format("            gain: %.2f", wd_own))
+	else
+		add("            gain: 0")
+	end
 	add("            inverted: false")
+	if fx == "crossfeed" or fx == "surround" then
+		add("          - channel: 0")
+		add(string.format("            gain: %.2f", cf_gain))
+		add("            inverted: false")
+	elseif fx == "wide" then
+		add("          - channel: 0")
+		add(string.format("            gain: %.2f", wd_other))
+		add("            inverted: true")
+	end
 	add("")
 	add("pipeline:")
 	add("  - type: Mixer")
@@ -253,6 +317,22 @@ local function yaml_write(card)
 	add("  - type: Filter")
 	add("    channels: [0, 1]")
 	add("    names: [bass, treble, pregain, delay]")
+	add("  - type: Filter")
+	add("    channels: [0]")
+	add("    names: [bal_l]")
+	add("  - type: Filter")
+	add("    channels: [1]")
+	add("    names: [bal_r]")
+	if fx_filter then
+		add("  - type: Filter")
+		add("    channels: [0, 1]")
+		add("    names: [" .. fx_filter .. "]")
+	end
+	if fx == "surround" then
+		add("  - type: Filter")
+		add("    channels: [1]")
+		add("    names: [fx_delay]")
+	end
 	fs.writefile(YAML_FILE, table.concat(out, "\n") .. "\n")
 end
 
@@ -283,6 +363,39 @@ local function current_card()
 	return c
 end
 
+local function card_caps(card)
+	local fs = require "nixio.fs"
+	local caps = { rates = {}, formats = {}, channels = {} }
+	if not card or card == "" then return caps end
+	local cards = fs.readfile("/proc/asound/cards") or ""
+	local num = nil
+	for n, name in cards:gmatch("(%d+)%s+%[([^%]]+)%]") do
+		name = name:gsub("%s+$", "")
+		if name == card then num = n; break end
+	end
+	if not num then return caps end
+	local txt = fs.readfile("/proc/asound/card" .. num .. "/stream0") or ""
+	local seen_r, seen_f, seen_c = {}, {}, {}
+	for line in txt:gmatch("[^\n]+") do
+		local r = line:match("Rates:%s*(.+)$")
+		if r then
+			for v in r:gmatch("%d+") do
+				local n = tonumber(v)
+				if n and not seen_r[n] then seen_r[n] = true; caps.rates[#caps.rates + 1] = n end
+			end
+		end
+		local fm = line:match("Format:%s*(%S+)")
+		if fm and not seen_f[fm] then seen_f[fm] = true; caps.formats[#caps.formats + 1] = fm end
+		local ch = line:match("Channels:%s*(%d+)")
+		if ch then
+			local n = tonumber(ch)
+			if n and not seen_c[n] then seen_c[n] = true; caps.channels[#caps.channels + 1] = n end
+		end
+	end
+	table.sort(caps.rates)
+	table.sort(caps.channels)
+	return caps
+end
 local function service_state(id)
 	local sys = require "luci.sys"
 	local running = sys.call("pidof " .. id .. " >/dev/null 2>&1") == 0
@@ -315,13 +428,24 @@ function action_status()
 	local control, volume = "", 0
 	if card ~= "" then
 		local sc = sys.exec("amixer -c " .. card .. " scontrols 2>/dev/null") or ""
-		for _, c in ipairs({ "Headphone", "Master", "PCM" }) do
-			if sc:find("'" .. c .. "'", 1, true) then
-				control = c
-				break
+		local names = {}
+		for n in sc:gmatch("'([^']+)'") do names[#names + 1] = n end
+		local function pick(pat)
+			for _, n in ipairs(names) do
+				if n:lower():find(pat, 1, true) then return n end
 			end
 		end
-		if control == "" then control = sc:match("'([^']+)'") or "" end
+		control = pick("playback vol") or pick("volume") or pick("headphone")
+			or pick("master") or pick("pcm")
+		if not control then
+			for _, n in ipairs(names) do
+				if not n:lower():find("switch", 1, true) and not n:lower():find("swi", 1, true) then
+					control = n
+					break
+				end
+			end
+		end
+		control = control or ""
 		if control ~= "" then
 			local v = sys.exec("amixer -c " .. card .. " sget '" .. control .. "' 2>/dev/null") or ""
 			volume = tonumber(v:match("%[(%d+)%%%]")) or 0
@@ -334,6 +458,39 @@ function action_status()
 	end
 
 	local fs = require "nixio.fs"
+	local mix = {
+		device = "dloop",
+		rate = tonumber(cfg_get("samplerate", "44100")) or 44100,
+		format = cfg_get("format", "S16_LE"),
+		period = 1024,
+		buffer = 8192,
+	}
+	mix.latency_ms = math.floor(mix.buffer / mix.rate * 1000)
+	local lbnum = nil
+	for n, name in (sys.exec("cat /proc/asound/cards 2>/dev/null") or ""):gmatch("(%d+)%s+%[([^%]]+)%]") do
+		name = name:gsub("%s+$", "")
+		if name == "Loopback" then lbnum = n end
+	end
+	if lbnum then
+		local st = sys.exec("cat /proc/asound/card" .. lbnum .. "/pcm0p/sub0/status 2>/dev/null") or ""
+		mix.state = st:match("state:%s*(%S+)") or "closed"
+		local pid = st:match("owner_pid%s*:%s*(%d+)")
+		if pid and pid ~= "0" then
+			local tg = sys.exec("grep -m1 '^Tgid:' /proc/" .. pid .. "/status 2>/dev/null") or ""
+			tg = tg:match("(%d+)")
+			local opid = tg or pid
+			local cmd = sys.exec("tr '\\0' ' ' < /proc/" .. opid .. "/cmdline 2>/dev/null") or ""
+			cmd = cmd:gsub("%s+$", "")
+			local first = cmd:match("^(%S+)") or ""
+			if first ~= "" then
+				mix.owner = (first:match("([^/]+)$") or first) .. " (" .. pid .. ")"
+			else
+				local comm = sys.exec("cat /proc/" .. pid .. "/comm 2>/dev/null") or ""
+				comm = comm:gsub("%s+$", "")
+				if comm ~= "" then mix.owner = comm .. " (" .. pid .. ")" end
+			end
+		end
+	end
 	local eq = fs.access("/usr/bin/camilladsp") and fs.access(YAML_FILE)
 	local eq_ready = sys.call("pidof camilladsp >/dev/null 2>&1") == 0
 
@@ -341,11 +498,14 @@ function action_status()
 	luci.http.write_json({
 		eq = eq and true or false, eq_ready = eq_ready,
 		cards = cards, card = card, control = control, volume = volume,
-		inputs = inputs, bands = bands,
-		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50,
+		inputs = inputs, bands = bands, caps = card_caps(card),
+		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50, balance = tonumber(cfg_get("balance", "50")) or 50, crossfeed = tonumber(cfg_get("crossfeed", "0")) or 0, wide = tonumber(cfg_get("wide", "0")) or 0,
 			gain = tonumber(cfg_get("gain", "50")) or 50, delay = tonumber(cfg_get("delay", "0")) or 0 },
 		eq_enabled = (cfg_get("eq_enabled", "1") ~= "0"),
+		effect = cfg_get("effect", "off"),
 		samplerate = tonumber(cfg_get("samplerate", "44100")) or 44100,
+		format = cfg_get("format", "S16_LE"),
+		mix = mix,
 		presets = presets_load(),
 	})
 end
@@ -353,6 +513,11 @@ end
 function action_apply()
 	local sys = require "luci.sys"
 	cfg_set("eq_enabled", luci.http.formvalue("eq_on") == "1" and "1" or "0")
+	local fx = luci.http.formvalue("fx")
+	if fx and fx ~= "" then
+		local allowed = { off = true, crossfeed = true, wide = true, bass = true, vocal = true, night = true, surround = true }
+		if allowed[fx] then cfg_set("effect", fx) end
+	end
 	local vals = {}
 	for i = 0, 9 do
 		local v = tonumber(luci.http.formvalue("b" .. i))
@@ -360,7 +525,7 @@ function action_apply()
 		vals[i] = math.floor(v)
 		cfg_set("eq_b" .. i, tostring(vals[i]))
 	end
-	for i, key in ipairs({ "bass", "treble", "gain", "delay" }) do
+	for i, key in ipairs({ "bass", "treble", "gain", "delay", "balance", "crossfeed", "wide" }) do
 		local v = tonumber(luci.http.formvalue("t" .. (i - 1)))
 		if not v then v = (key == "delay") and 0 or 50 end
 		if key == "delay" then
@@ -389,13 +554,6 @@ function action_mode()
 	if not found or (mode ~= "dsp" and mode ~= "bypass") then
 		luci.http.prepare_content("application/json")
 		luci.http.write_json({ ok = false, error = "bad request" })
-		return
-	end
-	if id == "owntone" then
-		cfg_set(found.modekey, mode)
-		cfg_set(found.key, mode == "bypass" and "1" or "0")
-		luci.http.prepare_content("application/json")
-		luci.http.write_json({ ok = true, running = service_state(id).running, mode = mode })
 		return
 	end
 	cfg_set(found.modekey, mode)
@@ -499,6 +657,7 @@ function action_card()
 	cfg_set("card", name)
 	regenerate()
 	yaml_write(name)
+	sys.exec("aplay -D owntone_vol /dev/zero -d 1 >/dev/null 2>&1")
 	sys.exec("/etc/init.d/camilladsp restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/owntone restart >/dev/null 2>&1")
 	sys.exec("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
@@ -513,6 +672,37 @@ function action_usb_audio()
 	local pcm = sys.exec("cat /proc/asound/pcm 2>/dev/null") or ""
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({ ok = (#pcm > 0), output = out })
+end
+
+function action_effect()
+	local sys = require "luci.sys"
+	local fx = luci.http.formvalue("fx") or "off"
+	local allowed = { off = true, crossfeed = true, wide = true, bass = true, vocal = true, night = true, surround = true }
+	if not allowed[fx] then fx = "off" end
+	cfg_set("effect", fx)
+	yaml_write(current_card() or "")
+	sys.call("kill -HUP $(pidof camilladsp) >/dev/null 2>&1")
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({ ok = true, effect = fx })
+end
+
+function action_audio()
+	local sys = require "luci.sys"
+	local rate = tonumber(luci.http.formvalue("rate")) or 44100
+	if rate < 8000 or rate > 384000 then rate = 44100 end
+	local fmt = luci.http.formvalue("format") or "S16_LE"
+	if fmt ~= "S32_LE" then fmt = "S16_LE" end
+	cfg_set("samplerate", tostring(rate))
+	cfg_set("format", fmt)
+	regenerate()
+	yaml_write(current_card() or "")
+	sys.exec("aplay -D owntone_vol /dev/zero -d 1 >/dev/null 2>&1")
+	sys.exec("/etc/init.d/camilladsp restart >/dev/null 2>&1")
+	sys.exec("/etc/init.d/owntone restart >/dev/null 2>&1")
+	sys.exec("/etc/init.d/shairport-sync restart >/dev/null 2>&1")
+	sys.exec("/etc/init.d/gmediarender restart >/dev/null 2>&1")
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({ ok = true, samplerate = rate, format = fmt })
 end
 
 function action_volume()
@@ -539,5 +729,7 @@ function index()
 	entry({"admin", "services", "audiodsp", "card"}, call("action_card")).leaf = true
 	entry({"admin", "services", "audiodsp", "output_signal"}, call("action_output_signal")).leaf = true
 	entry({"admin", "services", "audiodsp", "volume"}, call("action_volume")).leaf = true
+	entry({"admin", "services", "audiodsp", "audio"}, call("action_audio")).leaf = true
 	entry({"admin", "services", "audiodsp", "usb"}, call("action_usb_audio")).leaf = true
+	entry({"admin", "services", "audiodsp", "effect"}, call("action_effect")).leaf = true
 end

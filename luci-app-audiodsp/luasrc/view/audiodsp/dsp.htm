@@ -3,6 +3,28 @@
 -%>
 
 <%+header%>
+<style type="text/css">
+input.balance { -webkit-appearance:none; appearance:none; height:8px; border-radius:4px; background:#e5e5e5; outline:none; }
+input.balance::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:16px; height:16px; border-radius:50%; background:#1a73e8; border:2px solid #fff; box-shadow:0 0 2px rgba(0,0,0,.45); cursor:pointer; }
+input.balance::-moz-range-thumb { width:14px; height:14px; border-radius:50%; background:#1a73e8; border:2px solid #fff; }
+input.vrange { -webkit-appearance:none; appearance:none; width:150px; height:16px; outline:none; background:transparent; transform: rotate(-90deg); }
+input.vrange::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:#e3e3e3; }
+input.vrange::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:15px; height:15px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 2px rgba(0,0,0,.4); cursor:pointer; margin-top:-5px; }
+input.veq::-webkit-slider-runnable-track { background:#dbe6ff; }
+input.veq::-webkit-slider-thumb { background:#1a73e8; }
+input.vfx::-webkit-slider-runnable-track { background:#f0e0cc; }
+input.vfx::-webkit-slider-thumb { background:#e67e22; }
+input.vtone::-webkit-slider-runnable-track { background:#d9ece4; }
+input.vtone::-webkit-slider-thumb { background:#1e9e70; }
+input.vrange::-moz-range-track { height:6px; border-radius:3px; background:#e3e3e3; }
+input.vrange::-moz-range-thumb { width:13px; height:13px; border-radius:50%; border:2px solid #fff; }
+.vbox { height:150px; width:36px; display:flex; align-items:center; justify-content:center; }
+.vtone-col { display:flex; flex-direction:column; align-items:center; }
+.vtone-v { font-size:12px; color:#1e7a5a; height:16px; line-height:16px; }
+.vtone-l { font-size:12px; color:#1e7a5a; height:16px; line-height:16px; }
+input.dim { opacity: .35; filter: grayscale(1); }
+.lit { border-color: #e67e22 !important; box-shadow: 0 0 5px #e67e22; }
+</style>
 
 <style type="text/css">
 .mode-switch { display: inline-flex; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; }
@@ -24,27 +46,73 @@
 <!-- 输入 -->
 <fieldset class="cbi-section">
 	<legend>输入（音频源）</legend>
-	<table class="cbi-section-table" style="width:100%;">
-		<thead>
-			<tr>
-				<th style="text-align:left;">音源</th>
-				<th style="text-align:left;">接入 PCM</th>
-				<th style="text-align:left;">状态</th>
-				<th style="text-align:left;">模式</th>
-			</tr>
-		</thead>
-		<tbody id="inputs"></tbody>
-	</table>
-	<div style="font-size:12px;color:#888;margin-top:6px;">
-		owntone 经 owntone_vol（独立音量）进入 DSP；AirPlay2 / GMediaRender 分别经 in_airplay / in_gmrender 进入 DSP。
-		每路可选 DSP（走均衡器）或直通（绕过 EQ）。
+	<div id="inputs" style="display:flex;gap:12px;flex-wrap:wrap;"></div>
+</fieldset>
+
+<!-- 数据一致化处理节点 -->
+<fieldset class="cbi-section">
+	<legend>多路PCM数据一致化处理节点</legend>
+	<div>
+		<span style="font-size:12px;color:#888;margin-right:14px;">采样由 ALSA plug linear 插件负责</span>
+		<label>采样率</label>
+		<select id="rate_sel" style="min-width:110px;"></select>
+		<label style="margin-left:14px;">位深</label>
+		<select id="fmt_sel" style="min-width:90px;">
+			<option value="S16_LE">S16_LE</option>
+			<option value="S32_LE">S32_LE</option>
+		</select>
+		<button type="button" class="cbi-button" id="btn_audio">应用</button>
+		<span id="audio_msg" style="margin-left:8px;color:#666;"></span>
+	</div>
+</fieldset>
+
+<!-- PCM混合节点 -->
+<fieldset class="cbi-section">
+	<legend>多路PCM合并节点</legend>
+	<div style="font-size:13px;color:#555;line-height:1.8;">
+		<span id="mix_line">—</span>
 	</div>
 </fieldset>
 
 <!-- DSP -->
 <fieldset class="cbi-section">
-	<legend>DSP（10 段均衡器，0=最小 50=平直 100=最大）</legend>
-	<div id="bands" style="display:flex;justify-content:flex-start;align-items:flex-end;gap:2px;overflow-x:auto;padding:6px 0;"></div>
+	<legend>DSP</legend>
+	<div style="display:flex;align-items:flex-end;gap:8px;overflow-x:auto;overflow-y:hidden;padding-bottom:6px;">
+		<div style="display:flex;flex-direction:column;align-items:center;">
+			<div style="font-size:13px;font-weight:600;color:#1a73e8;height:16px;line-height:16px;margin-bottom:2px;width:100%;text-align:center;">10段均衡</div>
+			<div id="bands" style="display:flex;justify-content:flex-start;align-items:flex-end;gap:2px;"></div>
+		</div>
+		<div style="width:1px;align-self:stretch;background:#ddd;margin:0 8px;"></div>
+		<div style="display:flex;flex-direction:column;align-items:center;">
+		<div style="font-size:13px;color:#b35c00;height:16px;line-height:16px;margin-bottom:2px;">Mixer</div>
+		<div style="display:flex;gap:14px;align-items:flex-end;">
+		<div style="display:flex;flex-direction:column;align-items:center;">
+			<span id="tone_crossfeed_v" style="font-size:12px;color:#b35c00;height:16px;line-height:16px;">0</span>
+			<div class="vbox">
+				<input type="range" id="tone_crossfeed" class="vrange vfx" min="0" max="100" value="0" />
+			</div>
+			<span style="font-size:12px;color:#b35c00;height:16px;line-height:16px;">交融</span>
+		</div>
+		<div style="display:flex;flex-direction:column;align-items:center;">
+			<span id="tone_wide_v" style="font-size:12px;color:#b35c00;height:16px;line-height:16px;">0</span>
+			<div class="vbox">
+				<input type="range" id="tone_wide" class="vrange vfx" min="0" max="100" value="0" />
+			</div>
+			<span style="font-size:12px;color:#b35c00;height:16px;line-height:16px;">展宽</span>
+		</div>
+		</div>
+		</div>
+		<div style="width:1px;align-self:stretch;background:#ddd;margin:0 8px;"></div>
+		<div style="display:flex;flex-direction:column;align-items:center;">
+		<div style="font-size:13px;color:#1e9e70;height:16px;line-height:16px;margin-bottom:2px;">CamillaDSP</div>
+		<div style="display:flex;gap:26px;align-items:flex-end;">
+		<div class="vtone-col"><span id="tone_bass_v" class="vtone-v">50</span><div class="vbox"><input type="range" id="tone_bass" class="vrange vtone" min="0" max="100" value="50" /></div><span class="vtone-l">低音</span></div>
+		<div class="vtone-col"><span id="tone_treble_v" class="vtone-v">50</span><div class="vbox"><input type="range" id="tone_treble" class="vrange vtone" min="0" max="100" value="50" /></div><span class="vtone-l">高音</span></div>
+		<div class="vtone-col"><span id="tone_gain_v" class="vtone-v">50</span><div class="vbox"><input type="range" id="tone_gain" class="vrange vtone" min="0" max="100" value="50" /></div><span class="vtone-l">增益</span></div>
+		<div class="vtone-col"><span id="tone_delay_v" class="vtone-v">0</span><div class="vbox"><input type="range" id="tone_delay" class="vrange vtone" min="0" max="100" value="0" /></div><span class="vtone-l">延迟 ms</span></div>
+		</div>
+		</div>
+	</div>
 	<div style="margin-top:10px;">
 		<button type="button" class="cbi-button" data-preset="flat">平直</button>
 		<button type="button" class="cbi-button" data-preset="pop">流行</button>
@@ -56,25 +124,31 @@
 		<button type="button" class="cbi-button cbi-button-apply" id="btn_apply" style="margin-left:12px;">应用</button>
 		<span id="msg" style="margin-left:10px;color:#666;"></span>
 	</div>
+	<div style="margin-top:12px;border-top:1px solid #eee;padding-top:10px;">
+		<div style="font-size:12px;color:#888;margin-bottom:6px;">特殊效果（单选，立即生效）</div>
+		<button type="button" class="cbi-button" data-fx="off">关闭</button>
+		<button type="button" class="cbi-button" data-fx="crossfeed">交叉馈送</button>
+		<button type="button" class="cbi-button" data-fx="wide">立体声展宽</button>
+		<button type="button" class="cbi-button" data-fx="surround">环绕感</button>
+		<button type="button" class="cbi-button" data-fx="bass">低音增强</button>
+		<button type="button" class="cbi-button" data-fx="vocal">人声清晰</button>
+		<button type="button" class="cbi-button" data-fx="night">夜间模式</button>
+		<span id="fx_msg" style="margin-left:10px;color:#666;"></span>
+	</div>
 	<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
 		<select id="preset_slot" style="min-width:90px;">
 			<option value="1">预设 1</option>
 			<option value="2">预设 2</option>
 			<option value="3">预设 3</option>
+			<option value="4">自定义</option>
 		</select>
 		<input type="text" id="preset_name" placeholder="预设名称" style="width:160px;" />
 		<button type="button" class="cbi-button" id="preset_save">保存</button>
 		<button type="button" class="cbi-button" id="preset_load">加载</button>
 		<button type="button" class="cbi-button" id="preset_rename">重命名</button>
+		<button type="button" class="cbi-button" id="btn_custom">保存为自定义</button>
 		<span id="preset_msg" style="color:#666;font-size:12px;"></span>
-	</div>
-	<div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:18px;align-items:center;border-top:1px solid #eee;padding-top:10px;">
-		<label>低音 <input type="range" id="tone_bass" min="0" max="100" value="50" style="width:120px;vertical-align:middle;" /> <span id="tone_bass_v">50</span></label>
-		<label>高音 <input type="range" id="tone_treble" min="0" max="100" value="50" style="width:120px;vertical-align:middle;" /> <span id="tone_treble_v">50</span></label>
-		<label>增益 <input type="range" id="tone_gain" min="0" max="100" value="50" style="width:120px;vertical-align:middle;" /> <span id="tone_gain_v">50</span></label>
-		<label>延迟 <input type="range" id="tone_delay" min="0" max="100" value="0" style="width:120px;vertical-align:middle;" /> <span id="tone_delay_v">0</span> ms</label>
-	</div>
-</fieldset>
+	</div></fieldset>
 
 
 <!-- 输出 -->
@@ -83,15 +157,7 @@
 	<div style="margin-bottom:8px;">
 		<label style="display:inline-block;width:110px;">声卡</label>
 		<select id="card_sel" style="min-width:220px;"></select>
-		<label style="margin-left:14px;">采样率</label>
-		<select id="rate_sel" style="min-width:110px;">
-			<option value="44100">44100</option>
-			<option value="48000">48000</option>
-			<option value="88200">88200</option>
-			<option value="96000">96000</option>
-			<option value="176400">176400</option>
-			<option value="192000">192000</option>
-		</select>
+		<span id="caps_info" style="margin-left:10px;color:#888;font-size:12px;"></span>
 		<button type="button" class="cbi-button" id="btn_card">检测并应用</button>
 		<span id="card_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
@@ -100,6 +166,12 @@
 		<input type="range" id="vol_hw" min="0" max="100" value="80" style="width:320px;vertical-align:middle;" />
 		<span id="vol_hw_v">80%</span>
 		<span id="vol_ctl" style="color:#888;font-size:12px;margin-left:8px;"></span>
+	</div>
+	<div style="margin-top:10px;display:flex;align-items:center;gap:8px;">
+		<span style="display:inline-block;width:110px;color:#666;">左右平衡</span>
+		<span style="font-weight:bold;color:#555;">L</span>
+		<input type="range" id="tone_balance" class="balance" min="0" max="100" value="50" style="width:220px;vertical-align:middle;" />
+		<span style="font-weight:bold;color:#555;">R</span>
 	</div>
 	<div style="margin-top:8px;color:#666;">输出格式：<span id="out_signal">—</span></div>
 	<div style="margin-top:10px;">
@@ -118,6 +190,15 @@
 		bass:  [65,63,58,53,50,48,46,45,44,44],
 		vocal: [46,46,48,54,58,58,55,50,47,45],
 		bright:[50,50,50,50,50,52,55,58,60,62]
+	};
+	var FX_PRESETS = {
+		off:       { b: [50,50,50,50,50,50,50,50,50,50], t: {bass:50,treble:50,gain:50,delay:0}, fx: 'off' },
+		crossfeed: { b: [50,50,50,50,50,50,50,50,50,50], t: {bass:50,treble:50,gain:50,delay:0,crossfeed:60}, fx: 'crossfeed' },
+		wide:      { b: [50,50,50,50,50,50,50,50,50,50], t: {bass:50,treble:50,gain:50,delay:0,wide:60}, fx: 'wide' },
+		surround:  { b: [50,50,50,50,50,50,50,50,50,50], t: {bass:50,treble:50,gain:50,delay:24,crossfeed:60}, fx: 'surround' },
+		bass:      { b: [64,67,62,55,51,48,46,45,44,43], t: {bass:64,treble:50,gain:50,delay:0}, fx: 'off' },
+		vocal:     { b: [46,46,48,54,58,60,56,50,47,45], t: {bass:48,treble:56,gain:54,delay:0}, fx: 'off' },
+		night:     { b: [56,54,52,50,48,46,44,42,40,38], t: {bass:56,treble:44,gain:38,delay:0}, fx: 'off' }
 	};
 	var CARD = '', CONTROL = 'Headphone';
 	var inputsBox = document.getElementById('inputs');
@@ -142,15 +223,16 @@
 	for (var i = 0; i < LABELS.length; i++) {
 		var col = document.createElement('div');
 		col.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:56px;';
-		col.innerHTML = '<span id="bv' + i + '" style="font-size:12px;color:#666;height:16px;">50</span>' +
-			'<div style="height:170px;display:flex;align-items:center;justify-content:center;">' +
-			'<input type="range" min="0" max="100" value="50" data-i="' + i + '" style="width:170px;transform:rotate(-90deg);" />' +
+		col.innerHTML = '<span id="bv' + i + '" style="font-size:12px;color:#666;height:16px;line-height:16px;">50</span>' +
+			'<div class="vbox">' +
+			'<input type="range" class="vrange veq" min="0" max="100" value="50" data-i="' + i + '" />' +
 			'</div>' +
-			'<span style="font-size:12px;margin-top:2px;">' + LABELS[i] + '</span>';
+			'<span style="font-size:12px;height:16px;line-height:16px;">' + LABELS[i] + '</span>';
 		bandsBox.appendChild(col);
 		var inp = col.querySelector('input');
 		inp.oninput = function(){
 			bandsDirty = true;
+			customDirty();
 			document.getElementById('bv' + this.getAttribute('data-i')).textContent = this.value;
 		};
 		bandInputs.push(inp);
@@ -162,23 +244,52 @@
 			document.getElementById('bv' + i).textContent = arr[i];
 		}
 	}
+	function paintBalance(v){
+		var el = document.getElementById('tone_balance');
+		if (!el) return;
+		var p = Math.max(0, Math.min(100, parseInt(v, 10) || 0));
+		var base = '#e5e5e5', fill = '#1a73e8';
+		var g;
+		if (p < 50) {
+			g = 'linear-gradient(to right,' + base + ' 0%,' + base + ' ' + p + '%,' + fill + ' ' + p + '%,' + fill + ' 50%,' + base + ' 50%,' + base + ' 100%)';
+		} else if (p > 50) {
+			g = 'linear-gradient(to right,' + base + ' 0%,' + base + ' 50%,' + fill + ' 50%,' + fill + ' ' + p + '%,' + base + ' ' + p + '%,' + base + ' 100%)';
+		} else {
+			g = base;
+		}
+		el.style.background = g + ', linear-gradient(to right, transparent 49.2%, #999 49.2%, #999 50.8%, transparent 50.8%)';
+	}
 	function setTone(t){
 		if (!t) return;
-		var ids = ['bass','treble','gain','delay'];
+		var ids = ['bass','treble','gain','delay','balance','crossfeed','wide'];
 		for (var i = 0; i < ids.length; i++) {
 			var el = document.getElementById('tone_' + ids[i]);
 			if (el && typeof t[ids[i]] !== 'undefined') {
 				el.value = t[ids[i]];
-				document.getElementById('tone_' + ids[i] + '_v').textContent = t[ids[i]];
+				var vv = t[ids[i]];
+				if (ids[i] == 'balance') {
+					paintBalance(vv);
+				} else {
+					document.getElementById('tone_' + ids[i] + '_v').textContent = vv;
+				}
 			}
 		}
 	}
-	var toneIds = ['bass','treble','gain','delay'];
+	var toneIds = ['bass','treble','gain','delay','balance','crossfeed','wide'];
 	for (var ti = 0; ti < toneIds.length; ti++) {
 		(function(k){
 			var el = document.getElementById('tone_' + k);
 			if (el) el.oninput = function(){
-				document.getElementById('tone_' + k + '_v').textContent = this.value;
+				customDirty();
+				var v = this.value;
+				if (k == 'balance') {
+					paintBalance(v);
+				} else {
+					document.getElementById('tone_' + k + '_v').textContent = v;
+				}
+			};
+			if (el && k == 'balance') el.onchange = function(){
+				document.getElementById('btn_apply').click();
 			};
 		})(toneIds[ti]);
 	}
@@ -186,7 +297,15 @@
 	for (var j = 0; j < btns.length; j++) {
 		btns[j].onclick = function(){
 			var p = this.getAttribute('data-preset');
-			if (PRESETS[p]) { bandsDirty = true; setBands(PRESETS[p]); }
+			if (!PRESETS[p]) return;
+			setBands(PRESETS[p]);
+			bandsDirty = false;
+			var msg = document.getElementById('msg');
+			if (msg) msg.textContent = '应用中…';
+			post('<%=url("admin/services/audiodsp/apply")%>', applyBody(curFx), function(r){
+				if (msg) msg.textContent = (r && r.ok) ? '已应用' : '失败';
+				markCustom(false);
+			});
 		};
 	}
 
@@ -195,7 +314,7 @@
 	function renderPresets(list){
 		presetData = list || [];
 		var sel = document.getElementById('preset_slot');
-		for (var i = 0; i < 3; i++) {
+		for (var i = 0; i < 4; i++) {
 			var o = sel.options[i];
 			var p = presetData[i];
 			o.textContent = (p && p.name) ? p.name : ('预设 ' + (i + 1));
@@ -223,6 +342,21 @@
 			if (r && r.presets) renderPresets(r.presets);
 		});
 	};
+	document.getElementById('btn_custom').onclick = function(){
+		var sel = document.getElementById('preset_slot');
+		sel.value = '4';
+		var nameEl = document.getElementById('preset_name');
+		if (!nameEl.value) nameEl.value = '自定义';
+		var msg = document.getElementById('preset_msg');
+		post('<%=url("admin/services/audiodsp/preset")%>', presetBody('save'), function(r){
+			if (r && r.ok) {
+				markCustom(false);
+				if (r.presets) renderPresets(r.presets);
+				if (msg) msg.textContent = '已保存为自定义，可改名后点“重命名”';
+			} else if (msg) msg.textContent = '保存失败';
+		});
+	};
+
 	document.getElementById('preset_rename').onclick = function(){
 		var msg = document.getElementById('preset_msg');
 		post('<%=url("admin/services/audiodsp/preset")%>', 'slot=' + currentSlot() + '&op=rename&name=' +
@@ -267,17 +401,25 @@
 		inputsBox.innerHTML = '';
 		for (var i = 0; i < list.length; i++) {
 			var it = list[i];
-			var tr = document.createElement('tr');
-			tr.innerHTML = '<td>' + it.name + '</td><td>' + it.pcm + '</td>';
+			var card = document.createElement('div');
+			card.style.cssText = 'flex:1 1 200px;min-width:190px;border:1px solid #e5e5e5;border-radius:6px;padding:8px 10px;background:#fafafa;';
+			var l1 = document.createElement('div');
+			l1.style.cssText = 'font-size:13px;color:#555;font-weight:600;margin-bottom:2px;';
+			l1.textContent = '输入' + (i + 1) + ' · ' + it.name;
+			card.appendChild(l1);
+			var l2 = document.createElement('div');
+			l2.style.cssText = 'font-size:12px;color:#888;margin-bottom:4px;';
+			l2.textContent = 'PCM: ' + it.pcm;
+			card.appendChild(l2);
+			var l3 = document.createElement('div');
+			l3.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+			var st = document.createElement('span');
+			st.style.cssText = 'font-size:12px;color:' + (it.running ? '#080' : '#999') + ';';
+			st.textContent = it.running ? '运行中' : '已停止';
+			l3.appendChild(st);
 
 			var mode = it.mode || (it.running ? (it.bypass ? 'bypass' : 'dsp') : 'dsp');
 			if (mode === 'off') mode = 'dsp';
-			var tdState = document.createElement('td');
-			tdState.style.color = it.running ? '#080' : '#999';
-			tdState.textContent = it.running ? '运行中' : '已停止';
-			tr.appendChild(tdState);
-
-			var tdMode = document.createElement('td');
 			var wrap = document.createElement('div');
 			wrap.className = 'mode-switch';
 			var opts = [['dsp', 'DSP'], ['bypass', '直通']];
@@ -297,12 +439,11 @@
 				}(it, opts[j][0], b);
 				wrap.appendChild(b);
 			}
-			tdMode.appendChild(wrap);
-			tr.appendChild(tdMode);
-			inputsBox.appendChild(tr);
+			l3.appendChild(wrap);
+			card.appendChild(l3);
+			inputsBox.appendChild(card);
 		}
 	}
-
 	function renderCards(list, cur){
 		var sel = document.getElementById('card_sel');
 		sel.innerHTML = '';
@@ -337,9 +478,18 @@
 			if (r.tone) setTone(r.tone);
 			if (typeof r.eq_enabled !== 'undefined') document.getElementById('eq_en').checked = !!r.eq_enabled;
 			if (r.presets) renderPresets(r.presets);
+			markFx(r.effect || 'off');
 			renderInputs(r.inputs || []);
 			renderCards(r.cards || [], r.card || '');
 			CARD = r.card || '';
+			if (r.caps) renderCaps(r.caps, r.samplerate);
+			if (r.mix) {
+				var ml = document.getElementById('mix_line');
+				if (ml) ml.textContent = '设备 ' + r.mix.device + '（dmix） ｜ ' + r.mix.rate + ' Hz / ' + r.mix.format +
+					' ｜ 缓冲 ' + r.mix.buffer + ' frames（约 ' + r.mix.latency_ms + ' ms） ｜ 持有 ' +
+					(r.mix.owner || '无') + ' ｜ ' + (r.mix.state || '—');
+			}
+			if (r.format) { var fs = document.getElementById("fmt_sel"); if (fs) fs.value = r.format; }
 			if (r.samplerate) {
 				var rs = document.getElementById('rate_sel');
 				if (rs) rs.value = String(r.samplerate);
@@ -352,6 +502,112 @@
 		};
 		x.send();
 	}
+
+	function renderCaps(caps, cur){
+		var rs = document.getElementById('rate_sel');
+		var info = document.getElementById('caps_info');
+		var rates = (caps && caps.rates) ? caps.rates : [];
+		rs.innerHTML = '';
+		if (!rates.length) {
+			var defs = [44100, 48000];
+			for (var i = 0; i < defs.length; i++) {
+				var o = document.createElement('option');
+				o.value = defs[i];
+				o.textContent = defs[i];
+				rs.appendChild(o);
+			}
+		} else {
+			for (var j = 0; j < rates.length; j++) {
+				var o2 = document.createElement('option');
+				o2.value = rates[j];
+				o2.textContent = rates[j];
+				rs.appendChild(o2);
+			}
+		}
+		if (cur) rs.value = String(cur);
+		if (info) {
+			var txt = '';
+			if (caps && caps.formats && caps.formats.length) txt += caps.formats.join(' ');
+			if (rates.length) txt += (txt ? ' · ' : '') + rates[0] + '-' + rates[rates.length - 1] + ' Hz';
+			if (caps && caps.channels && caps.channels.length) txt += (txt ? ' · ' : '') + caps.channels[caps.channels.length - 1] + 'ch';
+			info.textContent = txt;
+		}
+	}
+	var curFx = 'off';
+	function markCustom(on){
+		var b = document.getElementById('btn_custom');
+		if (b) b.classList.toggle('lit', !!on);
+	}
+	function customDirty(){ markCustom(true); }
+	function markFx(fx){
+		curFx = fx || 'off';
+		var btns = document.querySelectorAll('[data-fx]');
+		for (var i = 0; i < btns.length; i++) {
+			var on = btns[i].getAttribute('data-fx') === curFx;
+			btns[i].style.fontWeight = on ? 'bold' : 'normal';
+			btns[i].style.borderColor = on ? '#0a8f2c' : '';
+		}
+		var cf = document.getElementById('tone_crossfeed');
+		var wd = document.getElementById('tone_wide');
+		if (cf) cf.classList.toggle('dim', !(curFx === 'crossfeed' || curFx === 'surround'));
+		if (wd) wd.classList.toggle('dim', curFx !== 'wide');
+	}
+	function applyBody(fx){
+		var body = 'eq_on=' + (document.getElementById('eq_en').checked ? '1' : '0');
+		for (var i = 0; i < bandInputs.length; i++) body += '&b' + i + '=' + bandInputs[i].value;
+		for (var k = 0; k < toneIds.length; k++) body += '&t' + k + '=' + document.getElementById('tone_' + toneIds[k]).value;
+		if (fx) body += '&fx=' + encodeURIComponent(fx);
+		return body;
+	}
+	var fxBtns = document.querySelectorAll('[data-fx]');
+	for (var fi = 0; fi < fxBtns.length; fi++) {
+		fxBtns[fi].onclick = function(){
+			var fx = this.getAttribute('data-fx');
+			var p = FX_PRESETS[fx];
+			var fmsg = document.getElementById('fx_msg');
+			if (p) {
+				setBands(p.b);
+				setTone(p.t);
+				if (typeof p.t.balance !== "undefined") paintBalance(p.t.balance);
+				bandsDirty = false;
+			}
+			fmsg.textContent = '应用中…';
+			post('<%=url("admin/services/audiodsp/apply")%>', applyBody(fx), function(r){
+				fmsg.textContent = (r && r.ok) ? '已应用' : '失败';
+				markFx(fx);
+				markCustom(false);
+			});
+		};
+	}
+
+	(function(){
+		var cf = document.getElementById('tone_crossfeed');
+		var wd = document.getElementById('tone_wide');
+		function needFx(kind){
+			if (kind === 'crossfeed') return (curFx === 'crossfeed' || curFx === 'surround') ? curFx : 'crossfeed';
+			return (curFx === 'wide') ? curFx : 'wide';
+		}
+		if (cf) cf.onchange = function(){
+			var fx = needFx('crossfeed');
+			post('<%=url("admin/services/audiodsp/apply")%>', applyBody(fx), function(){ markFx(fx); });
+		};
+		if (wd) wd.onchange = function(){
+			var fx = needFx('wide');
+			post('<%=url("admin/services/audiodsp/apply")%>', applyBody(fx), function(){ markFx(fx); });
+		};
+	})();
+
+	document.getElementById('btn_audio').onclick = function(){
+		var m = document.getElementById('audio_msg');
+		var rate = document.getElementById('rate_sel').value;
+		var fmt = document.getElementById('fmt_sel').value;
+		if (m) m.textContent = '应用中…';
+		post('<%=url("admin/services/audiodsp/audio")%>',
+			'rate=' + encodeURIComponent(rate) + '&format=' + encodeURIComponent(fmt), function(r){
+			if (m) m.textContent = (r && r.ok) ? ('已应用：' + r.samplerate + ' Hz / ' + r.format) : '失败';
+			setTimeout(loadStatus, 2000);
+		});
+	};
 
 	document.getElementById('btn_card').onclick = function(){
 		var sel = document.getElementById('card_sel');
