@@ -418,28 +418,6 @@ input.dim { opacity: .35; filter: grayscale(1); }
 			st.textContent = it.running ? '运行中' : '已停止';
 			l3.appendChild(st);
 
-			var mode = it.mode || (it.running ? (it.bypass ? 'bypass' : 'dsp') : 'dsp');
-			if (mode === 'off') mode = 'dsp';
-			var wrap = document.createElement('div');
-			wrap.className = 'mode-switch';
-			var opts = [['dsp', 'DSP'], ['bypass', '直通']];
-			for (var j = 0; j < opts.length; j++) {
-				var b = document.createElement('button');
-				b.type = 'button';
-				b.textContent = opts[j][1];
-				if (mode === opts[j][0]) b.className = 'active';
-				b.onclick = function(it, val, btn){
-					return function(){
-						var btns = btn.parentNode.getElementsByTagName('button');
-						for (var k = 0; k < btns.length; k++) btns[k].disabled = true;
-						post('<%=url("admin/services/audiodsp/mode")%>',
-							'id=' + encodeURIComponent(it.id) + '&mode=' + val,
-							function(){ loadStatus(); });
-					};
-				}(it, opts[j][0], b);
-				wrap.appendChild(b);
-			}
-			l3.appendChild(wrap);
 			card.appendChild(l3);
 			inputsBox.appendChild(card);
 		}

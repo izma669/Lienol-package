@@ -51,11 +51,6 @@ local function asound_template(card, f)
 	local rate = tonumber(cfg_get("samplerate", "44100")) or 44100
 	local fmt = cfg_get("format", "S16_LE")
 	if fmt ~= "S32_LE" then fmt = "S16_LE" end
-	local function route(mode)
-		if mode == "off" then return "null" end
-		if mode == "bypass" then return "dmixer" end
-		return "camilla_in"
-	end
 
 	local out = string.format([[defaults.pcm.dmix.rate %d
 defaults.pcm.dmix.format @FMT@
@@ -98,46 +93,24 @@ pcm.owntone_vol {
 }
 pcm.in_owntone {
     type plug
-    slave.pcm "%s"
+    slave.pcm "camilla_in"
 }
 
 pcm.in_airplay {
     type plug
-    slave.pcm "%s"
+    slave.pcm "camilla_in"
 }
 
 pcm.in_gmrender {
     type plug
-    slave.pcm "%s"
-}
-pcm.camilla_out {
-    type plug
-    slave.pcm "plug:dmixer"
-}
-
-pcm.dmixer {
-    type dmix
-    ipc_key 1024
-    ipc_perm 0666
-    slave {
-        pcm "hw:%s,0"
-        rate %d
-        format @FMT@
-        period_size 1024
-        buffer_size 8192
-    }
-    bindings { 0 0 1 1 }
-}
-ctl.dmixer {
-    type hw
-    card %s
+    slave.pcm "camilla_in"
 }
 
 ctl.!default {
     type hw
     card %s
 }
-]], rate, rate, card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender), card, rate, card, card)
+]], rate, rate, card, card)
 	return (out:gsub("@FMT@", fmt))
 end
 
@@ -210,7 +183,7 @@ local function yaml_write(card)
 	add("  playback:")
 	add("    type: Alsa")
 	add("    channels: 2")
-	add('    device: "camilla_out"')
+	add(string.format('    device: "hw:%s,0"', card))
 	add("    format: " .. fmt)
 	add("")
 	add("filters:")
