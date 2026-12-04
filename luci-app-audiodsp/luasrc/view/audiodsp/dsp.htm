@@ -300,6 +300,17 @@ input.dim { opacity: .35; filter: grayscale(1); }
 			};
 		})(toneIds[ti]);
 	}
+	var spSlider = document.getElementById('tone_space');
+	if (spSlider) {
+		spSlider.onchange = function(){
+			if (curFx !== 'space') return;
+			post('<%=url("admin/services/audiodsp/apply")%>', applyBody('space'), function(r){
+				var m = document.getElementById('fx_msg');
+				if (m) m.textContent = (r && r.ok) ? ('空间感强度 ' + spSlider.value + ' 已应用') : '应用失败';
+			});
+		};
+	}
+
 	var btns = document.querySelectorAll('[data-preset]');
 	for (var j = 0; j < btns.length; j++) {
 		btns[j].onclick = function(){
@@ -555,6 +566,14 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		var wd = document.getElementById('tone_wide');
 		if (cf) cf.classList.toggle('dim', !(curFx === 'crossfeed' || curFx === 'surround'));
 		if (wd) wd.classList.toggle('dim', curFx !== 'wide');
+		var sp = document.getElementById('tone_space');
+		if (sp) {
+			var on = (curFx === 'space');
+			sp.disabled = !on;
+			sp.style.opacity = on ? '1' : '.35';
+			var sv = document.getElementById('tone_space_v');
+			if (sv) sv.style.color = on ? '#1e9e70' : '#999';
+		}
 	}
 	function applyBody(fx){
 		var body = 'eq_on=' + (document.getElementById('eq_en').checked ? '1' : '0');

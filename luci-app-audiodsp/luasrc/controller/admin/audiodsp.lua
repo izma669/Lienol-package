@@ -200,12 +200,7 @@ local function yaml_write(card)
 	local sp = tonumber(cfg_get("space", "60")) or 60
 	if sp < 0 then sp = 0 end
 	if sp > 100 then sp = 100 end
-	local sp_gain
-	if sp <= 60 then
-		sp_gain = -30 + sp * 0.35
-	else
-		sp_gain = -9 + (sp - 60) * 0.15
-	end
+	local sp_gain = -30 + 27 * math.sqrt(sp / 100)
 	add(string.format("  bass: {type: Biquad, parameters: {type: Lowshelf, freq: 100, gain: %.2f, q: 0.7}}", bass))
 	add(string.format("  treble: {type: Biquad, parameters: {type: Highshelf, freq: 8000, gain: %.2f, q: 0.7}}", treble))
 	add(string.format("  pregain: {type: Gain, parameters: {gain: %.2f}}", pregain))
