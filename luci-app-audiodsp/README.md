@@ -28,17 +28,11 @@ OwnTone / AirPlay / GMediaRender
 | `alsa-utils` | amixer / aplay |
 | `alsa-lib` | CamillaDSP 运行时 |
 
-`snd-aloop` 现在是**内核内置**，不需要 `kmod-sound-aloop` 包。
+`snd-aloop` 以模块形式随固件提供，由 `kmod-snd-aloop` 包安装；`luci-app-audiodsp` 的依赖会自动选中它。
 
-内核配置需要：
+`kmod-snd-aloop` 的 Makefile 里声明了 `KCONFIG:=CONFIG_SND_ALOOP`，OpenWrt 构建系统会在编译内核时自动把 `CONFIG_SND_ALOOP=m` 注入内核配置，**不需要手工修改 `target/linux/generic/config-4.14`**。
 
-```
-target/linux/generic/config-4.14
-
-CONFIG_SND_ALOOP=y
-```
-
-否则启动后没有 `card: Loopback`。
+只要 `CONFIG_PACKAGE_luci-app-audiodsp=y`，Loopback 就会随固件出现。
 
 ## 文件
 
