@@ -139,7 +139,6 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<input type="text" id="preset_name" placeholder="预设名称" style="width:95px;" />
 		<button type="button" class="cbi-button" id="preset_save">保存</button>
 		<button type="button" class="cbi-button" id="preset_load">加载</button>
-		<button type="button" class="cbi-button" id="preset_rename">重命名</button>
 		<span id="preset_msg" style="color:#666;font-size:12px;"></span>
 	</div>
 	<div style="margin-top:12px;border-top:1px solid #eee;padding-top:10px;">
@@ -367,14 +366,7 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 	};
 
 
-	document.getElementById('preset_rename').onclick = function(){
-		var msg = document.getElementById('preset_msg');
-		post('<%=url("admin/services/audiodsp/preset")%>', 'slot=' + currentSlot() + '&op=rename&name=' +
-			encodeURIComponent(document.getElementById('preset_name').value || ''), function(r){
-			if (msg) msg.textContent = (r && r.ok) ? '已重命名' : '失败';
-			if (r && r.presets) renderPresets(r.presets);
-		});
-	};
+
 	document.getElementById('preset_load').onclick = function(){
 		var msg = document.getElementById('preset_msg');
 		var x = new XMLHttpRequest();
