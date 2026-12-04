@@ -216,10 +216,10 @@ local function yaml_write(card)
 	add(string.format("  bal_l: {type: Gain, parameters: {gain: %.2f}}", bal_l))
 	add(string.format("  bal_r: {type: Gain, parameters: {gain: %.2f}}", bal_r))
 	local cf = tonumber(cfg_get("crossfeed", "0")) or 0
-	local cf_gain = -30 + cf * 0.27
+	local cf_gain = -28 + cf * 0.26
 	local wd = tonumber(cfg_get("wide", "0")) or 0
-	local wd_own = wd * 0.026
-	local wd_other = -10.5 - (100 - wd) * 0.3
+	local wd_own = wd * 0.030
+	local wd_other = -9.5 - (100 - wd) * 0.28
 	local fx = cfg_get("effect", "off")
 	local fx_filter = nil
 	if fx == "bass" then
@@ -232,7 +232,7 @@ local function yaml_write(card)
 		add("  fx_night: {type: Loudness, parameters: {reference_level: -25, high_boost: 8, low_boost: 10}}")
 		fx_filter = "fx_night"
 	elseif fx == "surround" then
-		add("  fx_delay: {type: Delay, parameters: {delay: 12, unit: ms, subsample: false}}")
+		add("  fx_delay: {type: Delay, parameters: {delay: 16, unit: ms, subsample: false}}")
 	elseif fx == "space" then
 		add("  space_delay: {type: Delay, parameters: {delay: 120, unit: ms, subsample: false}}")
 		add("  space_lp: {type: Biquad, parameters: {type: Lowpass, freq: 4000, q: 0.7}}")
