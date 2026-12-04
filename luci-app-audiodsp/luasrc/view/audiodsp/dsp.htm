@@ -463,9 +463,14 @@ input.dim { opacity: .35; filter: grayscale(1); }
 			if (r.caps) renderCaps(r.caps, r.samplerate, r.format);
 			if (r.mix) {
 				var ml = document.getElementById('mix_line');
-				if (ml) ml.textContent = '设备 ' + r.mix.device + '（dmix） ｜ ' + r.mix.rate + ' Hz / ' + r.mix.format +
-					' ｜ 缓冲 ' + r.mix.buffer + ' frames（约 ' + r.mix.latency_ms + ' ms） ｜ 持有 ' +
-					(r.mix.owner || '无') + ' ｜ ' + (r.mix.state || '—');
+				if (ml) {
+					var cl = r.mix.clients || [];
+					var names = [];
+					for (var ci = 0; ci < cl.length; ci++) names.push(cl[ci].name + ' (' + cl[ci].pid + ')');
+					ml.textContent = '设备 ' + r.mix.device + '（dmix） ｜ ' + r.mix.rate + ' Hz / ' + r.mix.format +
+						' ｜ 缓冲 ' + r.mix.buffer + ' frames（约 ' + r.mix.latency_ms + ' ms） ｜ 客户端 ' +
+						(names.length ? names.join('、') : '无') + ' ｜ ' + (r.mix.state || '—');
+				}
 			}
 			if (r.format) { var fs = document.getElementById("fmt_sel"); if (fs) fs.value = r.format; }
 			if (r.samplerate) {

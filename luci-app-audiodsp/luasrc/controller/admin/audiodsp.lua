@@ -447,6 +447,20 @@ function action_status()
 	if lbnum then
 		local st = sys.exec("cat /proc/asound/card" .. lbnum .. "/pcm0p/sub0/status 2>/dev/null") or ""
 		mix.state = st:match("state:%s*(%S+)") or "closed"
+		mix.clients = {}
+		local pcmpath = "/dev/snd/pcmC" .. lbnum .. "D0p"
+		local cl = sys.exec("for p in /proc/[0-9]*; do for f in \"$p\"/fd/*; do t=$(readlink \"$f\" 2>/dev/null); [ \"$t\" = \"" .. pcmpath .. "\" ] && echo \"${p##*/} $(cat \"$p/comm\" 2>/dev/null)\"; done; done") or ""
+		local seen = {}
+		for cpid, cname in cl:gmatch("(%d+)%s+([^\n]+)") do
+			if not seen[cpid] then
+				seen[cpid] = true
+				cname = cname:gsub("%s+$", "")
+				mix.clients[#mix.clients + 1] = { pid = tonumber(cpid), name = cname }
+			end
+		end
+		if #mix.clients > 0 then
+			mix.owner = mix.clients[1].name .. " (" .. mix.clients[1].pid .. ")"
+		end
 		local pid = st:match("owner_pid%s*:%s*(%d+)")
 		if pid and pid ~= "0" then
 			local tg = sys.exec("grep -m1 '^Tgid:' /proc/" .. pid .. "/status 2>/dev/null") or ""
