@@ -816,6 +816,15 @@ diag.cfgvalue = function(self, section)
     local cards = sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
     local ctrls = sys.exec("amixer -c 0 scontrols 2>&1") or ""
     local asound = sys.exec("[ -f /etc/asound.conf ] && cat /etc/asound.conf || echo '(无 asound.conf)'") or ""
+    local phys = ""
+    for _, name in cards:gmatch("%d+%s+%[([^%]]+)%]") do
+        name = name:gsub("%s+$", "")
+        if name ~= "Loopback" then phys = name; break end
+    end
+    local pctrls = ""
+    if phys ~= "" then
+        pctrls = sys.exec("amixer -c " .. phys .. " scontrols 2>&1") or ""
+    end
 
     local function esc(s)
         return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
@@ -826,12 +835,14 @@ diag.cfgvalue = function(self, section)
 <summary style="cursor:pointer;color:#06c;">点击展开原始输出</summary>
 <b>/proc/asound/cards</b>
 <pre style="background:#f7f7f7;padding:6px;border:1px solid #ddd;">%s</pre>
-<b>amixer -c 0 scontrols</b>
+<b>amixer -c 0 scontrols</b> <span style="color:#888;">（card 0 是 Loopback 虚拟声卡，通常没有 mixer 控件，空输出是正常的）</span>
+<pre style="background:#f7f7f7;padding:6px;border:1px solid #ddd;">%s</pre>
+<b>物理声卡：%s / amixer -c %s scontrols</b>
 <pre style="background:#f7f7f7;padding:6px;border:1px solid #ddd;">%s</pre>
 <b>/etc/asound.conf</b>
 <pre style="background:#f7f7f7;padding:6px;border:1px solid #ddd;">%s</pre>
 </details>
-]], esc(cards), esc(ctrls), esc(asound))
+]], esc(cards), esc(ctrls), esc(phys), esc(phys), esc(pctrls), esc(asound))
 end
 
 -- ==================== 日志查看 ====================
