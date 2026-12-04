@@ -55,10 +55,10 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	<legend>多路PCM数据一致化处理节点</legend>
 	<div>
 		<span style="font-size:12px;color:#888;margin-right:14px;">采样由 ALSA plug linear 插件负责</span>
-		<label>采样率</label>
-		<select id="rate_sel" style="min-width:110px;"></select>
-		<label style="margin-left:14px;">位深</label>
-		<select id="fmt_sel" style="min-width:90px;">
+		<label style="color:#d35400;font-weight:600;">采样率</label>
+		<select id="rate_sel" style="min-width:110px;color:#d35400;font-weight:600;"></select>
+		<label style="margin-left:14px;color:#d35400;font-weight:600;">位深</label>
+		<select id="fmt_sel" style="min-width:90px;color:#d35400;font-weight:600;">
 			<option value="S16_LE">S16_LE</option>
 			<option value="S32_LE">S32_LE</option>
 		</select>
@@ -502,7 +502,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		var chans = (caps && caps.channels) ? caps.channels : [];
 		var BIT = { S16_LE: '16 bit', S24_LE: '24 bit', S24_3LE: '24 bit', S32_LE: '32 bit', FLOAT_LE: '32 bit float' };
 		function fl(f){ return (BIT[f] || f) + ' (' + f + ')'; }
-		function rl(r){ return (r % 1000 === 0) ? (r / 1000) + ' kHz' : (r / 100).toFixed(1) + ' kHz'; }
+		function rl(r){ return (r % 1000 === 0) ? (r / 1000) + ' kHz' : (r / 1000).toFixed(1) + ' kHz'; }
 		var rlist = rates.length ? rates : [44100, 48000];
 		rs.innerHTML = '';
 		for (var i = 0; i < rlist.length; i++) {
