@@ -137,6 +137,11 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<button type="button" class="cbi-button" data-fx="night">夜间模式</button>
 		<span id="fx_msg" style="margin-left:10px;color:#666;"></span>
 	</div>
+	<div style="margin-top:8px;display:flex;align-items:center;gap:8px;">
+		<label style="font-size:12px;color:#b35c00;">空间感强度</label>
+		<input type="range" id="tone_space" min="0" max="100" value="60" style="width:220px;" />
+		<span id="tone_space_v" style="font-size:12px;color:#b35c00;">60</span>
+	</div>
 	<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
 		<select id="preset_slot" style="min-width:90px;">
 			<option value="1">预设 1</option>
@@ -263,7 +268,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	}
 	function setTone(t){
 		if (!t) return;
-		var ids = ['bass','treble','gain','delay','balance','crossfeed','wide'];
+		var ids = ['bass','treble','gain','delay','balance','crossfeed','wide','space'];
 		for (var i = 0; i < ids.length; i++) {
 			var el = document.getElementById('tone_' + ids[i]);
 			if (el && typeof t[ids[i]] !== 'undefined') {
@@ -277,7 +282,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 			}
 		}
 	}
-	var toneIds = ['bass','treble','gain','delay','balance','crossfeed','wide'];
+	var toneIds = ['bass','treble','gain','delay','balance','crossfeed','wide','space'];
 	for (var ti = 0; ti < toneIds.length; ti++) {
 		(function(k){
 			var el = document.getElementById('tone_' + k);

@@ -198,6 +198,15 @@ local function yaml_write(card)
 	local treble = ((tonumber(cfg_get("treble", "50")) or 50) - 50) * 0.24
 	local pregain = ((tonumber(cfg_get("gain", "50")) or 50) - 50) * 0.24
 	local delay = tonumber(cfg_get("delay", "0")) or 0
+	local sp = tonumber(cfg_get("space", "60")) or 60
+	if sp < 0 then sp = 0 end
+	if sp > 100 then sp = 100 end
+	local sp_gain
+	if sp <= 60 then
+		sp_gain = -30 + sp * 0.35
+	else
+		sp_gain = -9 + (sp - 60) * 0.15
+	end
 	add(string.format("  bass: {type: Biquad, parameters: {type: Lowshelf, freq: 100, gain: %.2f, q: 0.7}}", bass))
 	add(string.format("  treble: {type: Biquad, parameters: {type: Highshelf, freq: 8000, gain: %.2f, q: 0.7}}", treble))
 	add(string.format("  pregain: {type: Gain, parameters: {gain: %.2f}}", pregain))
@@ -236,7 +245,7 @@ local function yaml_write(card)
 	elseif fx == "space" then
 		add("  space_delay: {type: Delay, parameters: {delay: 120, unit: ms, subsample: false}}")
 		add("  space_lp: {type: Biquad, parameters: {type: Lowpass, freq: 4000, q: 0.7}}")
-		add("  space_gain: {type: Gain, parameters: {gain: -9.00}}")
+		add(string.format("  space_gain: {type: Gain, parameters: {gain: %.2f}}", sp_gain))
 	end
 	add("")
 	add("mixers:")
@@ -560,7 +569,7 @@ function action_status()
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands, caps = card_caps(card),
 		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50, balance = tonumber(cfg_get("balance", "50")) or 50, crossfeed = tonumber(cfg_get("crossfeed", "0")) or 0, wide = tonumber(cfg_get("wide", "0")) or 0,
-			gain = tonumber(cfg_get("gain", "50")) or 50, delay = tonumber(cfg_get("delay", "0")) or 0 },
+			gain = tonumber(cfg_get("gain", "50")) or 50, delay = tonumber(cfg_get("delay", "0")) or 0, space = tonumber(cfg_get("space", "60")) or 60 },
 		eq_enabled = (cfg_get("eq_enabled", "1") ~= "0"),
 		effect = cfg_get("effect", "off"),
 		samplerate = tonumber(cfg_get("samplerate", "44100")) or 44100,
@@ -585,7 +594,7 @@ function action_apply()
 		vals[i] = math.floor(v)
 		cfg_set("eq_b" .. i, tostring(vals[i]))
 	end
-	for i, key in ipairs({ "bass", "treble", "gain", "delay", "balance", "crossfeed", "wide" }) do
+	for i, key in ipairs({ "bass", "treble", "gain", "delay", "balance", "crossfeed", "wide", "space" }) do
 		local v = tonumber(luci.http.formvalue("t" .. (i - 1)))
 		if not v then v = (key == "delay") and 0 or 50 end
 		if key == "delay" then
