@@ -21,11 +21,12 @@ local function cfg_get(opt, def)
 end
 
 local function cfg_set(opt, val)
+	if not opt or val == nil then return end
 	local uci = require("luci.model.uci").cursor()
 	if uci:get("audioeq", "@audioeq[0]") == nil then
 		uci:section("audioeq", "audioeq", "config", { card = "Headset" })
 	end
-	uci:set("audioeq", "@audioeq[0]", opt, val)
+	uci:set("audioeq", "@audioeq[0]", opt, tostring(val))
 	uci:commit("audioeq")
 end
 
@@ -236,11 +237,13 @@ local function current_card()
 	if c ~= "" and c ~= "Loopback" and c ~= "Headset" then return c end
 	local txt = fs.readfile(ASCONF) or ""
 	for name in txt:gmatch('pcm%s+"hw:([^,]+),') do
+		name = name:gsub("%s+$", "")
 		if name ~= "Loopback" then c = name; break end
 	end
 	if c == "" or c == "Loopback" or c == "Headset" then
 		local cards = fs.readfile("/proc/asound/cards") or ""
-		for _, name in cards:gmatch("%d+%s+%[([^%]]+)%]") do
+		for name in cards:gmatch("%d+%s+%[([^%]]+)%]") do
+			name = name:gsub("%s+$", "")
 			if name ~= "Loopback" then c = name; break end
 		end
 	end
@@ -448,7 +451,7 @@ function action_card()
 	if name == "" or name == "Loopback" then
 		local txt = sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
 		local found = nil
-		for _, cname in txt:gmatch("%d+%s+%[([^%]]+)%]") do
+		for cname in txt:gmatch("%d+%s+%[([^%]]+)%]") do
 			cname = cname:gsub("%s+$", "")
 			if cname ~= "Loopback" then found = cname; break end
 		end
