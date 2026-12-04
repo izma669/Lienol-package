@@ -656,6 +656,24 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	loadOutput();
 	setInterval(loadOutput, 3000);
 
+	function refreshInputs(){
+		var x = new XMLHttpRequest();
+		x.open('GET', '<%=url("admin/services/audiodsp/inputs")%>?_=' + Date.now(), true);
+		x.onreadystatechange = function(){
+			if (x.readyState !== 4 || x.status !== 200) return;
+			try {
+				var r = JSON.parse(x.responseText);
+				renderInputs(r.inputs || [], r.clients || []);
+				var names = [];
+				for (var i = 0; i < (r.clients || []).length; i++) names.push(r.clients[i].name + ' (' + r.clients[i].pid + ')');
+				var sl = document.getElementById('src_line');
+				if (sl) sl.textContent = names.length ? ('当前音频源：' + names.join('、')) : '当前无音频源';
+			} catch(e) {}
+		};
+		x.send();
+	}
+	setInterval(refreshInputs, 4000);
+
 	loadStatus();
 })();
 </script>

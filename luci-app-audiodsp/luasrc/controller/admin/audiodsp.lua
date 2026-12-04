@@ -375,6 +375,38 @@ local function service_state(id)
 	return { running = running }
 end
 
+function action_inputs()
+	local sys = require "luci.sys"
+	local cards = sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
+	local lbnum = nil
+	for n, name in cards:gmatch("(%d+)%s+%[([^%]]+)%]") do
+		if name:gsub("%s+$", "") == "Loopback" then lbnum = n end
+	end
+	local inputs = {}
+	for _, it in ipairs(INPUTS) do
+		local st = service_state(it.id)
+		inputs[#inputs + 1] = {
+			id = it.id, name = it.name, pcm = it.pcm,
+			running = st.running,
+			bypass = cfg_get(it.key, "0") == "1",
+		}
+	end
+	local clients = {}
+	if lbnum then
+		local pcmpath = "/dev/snd/pcmC" .. lbnum .. "D0p"
+		local cl = sys.exec("for p in /proc/[0-9]*; do for f in \"$p\"/fd/*; do t=$(readlink \"$f\" 2>/dev/null); [ \"$t\" = \"" .. pcmpath .. "\" ] && echo \"${p##*/} $(cat \"$p/comm\" 2>/dev/null)\"; done; done") or ""
+		local seen = {}
+		for cpid, cname in cl:gmatch("(%d+)%s+([^\n]+)") do
+			if not seen[cpid] then
+				seen[cpid] = true
+				clients[#clients + 1] = { pid = tonumber(cpid), name = cname:gsub("%s+$", "") }
+			end
+		end
+	end
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({ inputs = inputs, clients = clients })
+end
+
 function action_status()
 	local sys = require "luci.sys"
 	local cards = {}
@@ -707,6 +739,7 @@ end
 function index()
 	entry({"admin", "services", "audiodsp"}, template("audiodsp/dsp"), "音频处理", 92).dependent = false
 	entry({"admin", "services", "audiodsp", "status"}, call("action_status")).leaf = true
+	entry({"admin", "services", "audiodsp", "inputs"}, call("action_inputs")).leaf = true
 	entry({"admin", "services", "audiodsp", "apply"}, call("action_apply")).leaf = true
 	entry({"admin", "services", "audiodsp", "presets"}, call("action_presets")).leaf = true
 	entry({"admin", "services", "audiodsp", "preset"}, call("action_preset")).leaf = true
