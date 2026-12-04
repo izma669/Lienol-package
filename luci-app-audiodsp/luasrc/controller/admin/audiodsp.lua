@@ -64,11 +64,21 @@ pcm.!default {
 
 pcm.camilla_in {
     type plug
+    slave.pcm "dloop"
+}
+
+pcm.dloop {
+    type dmix
+    ipc_key 2048
+    ipc_perm 0666
     slave {
         pcm "hw:Loopback,0,0"
         rate %d
         format S16_LE
+        period_size 1024
+        buffer_size 8192
     }
+    bindings { 0 0 1 1 }
 }
 
 pcm.null {
@@ -97,12 +107,34 @@ pcm.in_gmrender {
     type plug
     slave.pcm "%s"
 }
+pcm.camilla_out {
+    type plug
+    slave.pcm "plug:dmixer"
+}
+
+pcm.dmixer {
+    type dmix
+    ipc_key 1024
+    ipc_perm 0666
+    slave {
+        pcm "hw:%s,0"
+        rate %d
+        format S16_LE
+        period_size 1024
+        buffer_size 8192
+    }
+    bindings { 0 0 1 1 }
+}
+ctl.dmixer {
+    type hw
+    card %s
+}
 
 ctl.!default {
     type hw
     card %s
 }
-]], rate, rate, card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender), card)
+]], rate, rate, card, route(f.mode_owntone), route(f.mode_airplay), route(f.mode_gmrender), card, rate, card, card)
 end
 
 local YAML_FILE = "/etc/camilladsp.yml"
@@ -172,7 +204,7 @@ local function yaml_write(card)
 	add("  playback:")
 	add("    type: Alsa")
 	add("    channels: 2")
-	add('    device: "hw:' .. (card ~= "" and card or "audio") .. ',0"')
+	add('    device: "camilla_out"')
 	add("    format: S16_LE")
 	add("")
 	add("filters:")
@@ -237,7 +269,6 @@ local function current_card()
 	if c ~= "" and c ~= "Loopback" and c ~= "Headset" then return c end
 	local txt = fs.readfile(ASCONF) or ""
 	for name in txt:gmatch('pcm%s+"hw:([^,]+),') do
-		name = name:gsub("%s+$", "")
 		if name ~= "Loopback" then c = name; break end
 	end
 	if c == "" or c == "Loopback" or c == "Headset" then
