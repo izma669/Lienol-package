@@ -157,10 +157,10 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	<div style="margin-bottom:8px;">
 		<label style="display:inline-block;width:110px;">声卡</label>
 		<select id="card_sel" style="min-width:220px;"></select>
-		<span id="caps_info" style="margin-left:10px;color:#888;font-size:12px;"></span>
 		<button type="button" class="cbi-button" id="btn_card">检测并应用</button>
 		<span id="card_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
+	<div id="caps_info" style="margin:4px 0 10px 110px;color:#555;font-size:13px;line-height:1.7;"></div>
 	<div>
 		<label style="display:inline-block;width:110px;">硬件音量</label>
 		<input type="range" id="vol_hw" min="0" max="100" value="80" style="width:320px;vertical-align:middle;" />
@@ -482,7 +482,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 			renderInputs(r.inputs || []);
 			renderCards(r.cards || [], r.card || '');
 			CARD = r.card || '';
-			if (r.caps) renderCaps(r.caps, r.samplerate);
+			if (r.caps) renderCaps(r.caps, r.samplerate, r.format);
 			if (r.mix) {
 				var ml = document.getElementById('mix_line');
 				if (ml) ml.textContent = '设备 ' + r.mix.device + '（dmix） ｜ ' + r.mix.rate + ' Hz / ' + r.mix.format +
@@ -503,34 +503,41 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		x.send();
 	}
 
-	function renderCaps(caps, cur){
+	function renderCaps(caps, cur, curFmt){
 		var rs = document.getElementById('rate_sel');
+		var fs = document.getElementById('fmt_sel');
 		var info = document.getElementById('caps_info');
 		var rates = (caps && caps.rates) ? caps.rates : [];
+		var formats = (caps && caps.formats) ? caps.formats : [];
+		var chans = (caps && caps.channels) ? caps.channels : [];
+		var BIT = { S16_LE: '16 bit', S24_LE: '24 bit', S24_3LE: '24 bit', S32_LE: '32 bit', FLOAT_LE: '32 bit float' };
+		function fl(f){ return (BIT[f] || f) + ' (' + f + ')'; }
+		function rl(r){ return (r % 1000 === 0) ? (r / 1000) + ' kHz' : (r / 100).toFixed(1) + ' kHz'; }
+		var rlist = rates.length ? rates : [44100, 48000];
 		rs.innerHTML = '';
-		if (!rates.length) {
-			var defs = [44100, 48000];
-			for (var i = 0; i < defs.length; i++) {
-				var o = document.createElement('option');
-				o.value = defs[i];
-				o.textContent = defs[i];
-				rs.appendChild(o);
-			}
-		} else {
-			for (var j = 0; j < rates.length; j++) {
-				var o2 = document.createElement('option');
-				o2.value = rates[j];
-				o2.textContent = rates[j];
-				rs.appendChild(o2);
-			}
+		for (var i = 0; i < rlist.length; i++) {
+			var o = document.createElement('option');
+			o.value = rlist[i];
+			o.textContent = rl(rlist[i]);
+			rs.appendChild(o);
 		}
 		if (cur) rs.value = String(cur);
+		if (fs) {
+			var flist = formats.length ? formats : ['S16_LE', 'S32_LE'];
+			fs.innerHTML = '';
+			for (var j = 0; j < flist.length; j++) {
+				var o2 = document.createElement('option');
+				o2.value = flist[j];
+				o2.textContent = fl(flist[j]);
+				fs.appendChild(o2);
+			}
+			if (curFmt) fs.value = curFmt;
+		}
 		if (info) {
-			var txt = '';
-			if (caps && caps.formats && caps.formats.length) txt += caps.formats.join(' ');
-			if (rates.length) txt += (txt ? ' · ' : '') + rates[0] + '-' + rates[rates.length - 1] + ' Hz';
-			if (caps && caps.channels && caps.channels.length) txt += (txt ? ' · ' : '') + caps.channels[caps.channels.length - 1] + 'ch';
-			info.textContent = txt;
+			var depth = formats.length ? formats.map(fl).join(' / ') : '未知';
+			var rateTxt = rlist.map(rl).join(' / ');
+			var chTxt = chans.length ? chans.join(' / ') : '未知';
+			info.innerHTML = '<b>位深：</b>' + depth + '<br><b>采样率：</b>' + rateTxt + '<br><b>声道：</b>' + chTxt;
 		}
 	}
 	var curFx = 'off';
