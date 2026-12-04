@@ -197,15 +197,15 @@ local function yaml_write(card)
 	local bass = ((tonumber(cfg_get("bass", "50")) or 50) - 50) * 0.24
 	local treble = ((tonumber(cfg_get("treble", "50")) or 50) - 50) * 0.24
 	local pregain = ((tonumber(cfg_get("gain", "50")) or 50) - 50) * 0.24
-	local sd = tonumber(cfg_get("space_delay", "120")) or 120
-	if sd < 20 then sd = 20 end
-	if sd > 200 then sd = 200 end
-	local sw = tonumber(cfg_get("space_wet", "-9")) or -9
-	if sw < -24 then sw = -24 end
-	if sw > 0 then sw = 0 end
-	local slp = tonumber(cfg_get("space_lp", "4000")) or 4000
-	if slp < 1000 then slp = 1000 end
-	if slp > 8000 then slp = 8000 end
+	local sp = tonumber(cfg_get("space", "60")) or 60
+	if sp < 0 then sp = 0 end
+	if sp > 100 then sp = 100 end
+	local sp_gain
+	if sp <= 60 then
+		sp_gain = -30 + sp * 0.35
+	else
+		sp_gain = -9 + (sp - 60) * 0.15
+	end
 	add(string.format("  bass: {type: Biquad, parameters: {type: Lowshelf, freq: 100, gain: %.2f, q: 0.7}}", bass))
 	add(string.format("  treble: {type: Biquad, parameters: {type: Highshelf, freq: 8000, gain: %.2f, q: 0.7}}", treble))
 	add(string.format("  pregain: {type: Gain, parameters: {gain: %.2f}}", pregain))
@@ -241,9 +241,9 @@ local function yaml_write(card)
 	elseif fx == "surround" then
 		add("  fx_delay: {type: Delay, parameters: {delay: 16, unit: ms, subsample: false}}")
 	elseif fx == "space" then
-		add(string.format("  space_delay: {type: Delay, parameters: {delay: %d, unit: ms, subsample: false}}", sd))
-		add(string.format("  space_lp: {type: Biquad, parameters: {type: Lowpass, freq: %d, q: 0.7}}", slp))
-		add(string.format("  space_gain: {type: Gain, parameters: {gain: %.2f}}", sw))
+		add("  space_delay: {type: Delay, parameters: {delay: 120, unit: ms, subsample: false}}")
+		add("  space_lp: {type: Biquad, parameters: {type: Lowpass, freq: 4000, q: 0.7}}")
+		add(string.format("  space_gain: {type: Gain, parameters: {gain: %.2f}}", sp_gain))
 	end
 	add("")
 	add("mixers:")
@@ -567,8 +567,7 @@ function action_status()
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands, caps = card_caps(card),
 		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50, balance = tonumber(cfg_get("balance", "50")) or 50, crossfeed = tonumber(cfg_get("crossfeed", "0")) or 0, wide = tonumber(cfg_get("wide", "0")) or 0,
-			gain = tonumber(cfg_get("gain", "50")) or 50,
-			space_delay = tonumber(cfg_get("space_delay", "120")) or 120, space_wet = tonumber(cfg_get("space_wet", "-9")) or -9, space_lp = tonumber(cfg_get("space_lp", "4000")) or 4000, space_level = tonumber(cfg_get("space_level", "2")) or 2 },
+			gain = tonumber(cfg_get("gain", "50")) or 50, space = tonumber(cfg_get("space", "60")) or 60 },
 		eq_enabled = (cfg_get("eq_enabled", "1") ~= "0"),
 		effect = cfg_get("effect", "off"),
 		samplerate = tonumber(cfg_get("samplerate", "44100")) or 44100,
@@ -593,20 +592,12 @@ function action_apply()
 		vals[i] = math.floor(v)
 		cfg_set("eq_b" .. i, tostring(vals[i]))
 	end
-	for i, key in ipairs({ "bass", "treble", "gain", "balance", "crossfeed", "wide" }) do
+	for i, key in ipairs({ "bass", "treble", "gain", "balance", "crossfeed", "wide", "space" }) do
 		local v = tonumber(luci.http.formvalue("t" .. (i - 1)))
 		if not v then v = 50 end
 		v = math.max(0, math.min(100, v))
 		cfg_set(key, tostring(math.floor(v)))
 	end
-	local sdv = tonumber(luci.http.formvalue("sd"))
-	local swv = tonumber(luci.http.formvalue("sw"))
-	local slv = tonumber(luci.http.formvalue("sl"))
-	local slvl = tonumber(luci.http.formvalue("slevel"))
-	if sdv then cfg_set("space_delay", tostring(math.max(20, math.min(200, math.floor(sdv))))) end
-	if swv then cfg_set("space_wet", tostring(math.max(-24, math.min(0, swv)))) end
-	if slv then cfg_set("space_lp", tostring(math.max(1000, math.min(8000, math.floor(slv))))) end
-	if slvl then cfg_set("space_level", tostring(math.max(0, math.min(3, math.floor(slvl))))) end
 	yaml_write(current_card() or "")
 	sys.call("kill -HUP $(pidof camilladsp) >/dev/null 2>&1")
 	local rb = {}

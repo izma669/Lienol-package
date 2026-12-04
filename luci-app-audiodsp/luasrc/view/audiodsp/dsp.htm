@@ -112,6 +112,11 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<div class="vtone-col"><span id="tone_gain_v" class="vtone-v">50</span><div class="vbox"><input type="range" id="tone_gain" class="vrange vtone" min="0" max="100" value="50" /></div><span class="vtone-l">增益</span></div>
 		</div>
 		</div>
+		<div style="width:1px;align-self:stretch;background:#ddd;margin:0 8px;"></div>
+		<div style="display:flex;flex-direction:column;align-items:center;">
+		<div style="font-size:13px;color:#1e9e70;height:16px;line-height:16px;margin-bottom:2px;">空间感运算器</div>
+		<div class="vtone-col"><span id="tone_space_v" class="vtone-v">60</span><div class="vbox"><input type="range" id="tone_space" class="vrange vtone" min="0" max="100" value="60" /></div><span class="vtone-l">强度</span></div>
+		</div>
 	</div>
 	<div style="margin-top:10px;">
 		<button type="button" class="cbi-button" data-preset="flat">平直</button>
@@ -135,20 +140,6 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<button type="button" class="cbi-button" data-fx="vocal">人声清晰</button>
 		<button type="button" class="cbi-button" data-fx="night">夜间模式</button>
 		<span id="fx_msg" style="margin-left:10px;color:#666;"></span>
-	</div>
-	<style type="text/css">.space-led{width:12px;height:12px;border-radius:50%;background:#ddd;border:1px solid #bbb;display:inline-block;cursor:pointer;}.space-led.on{background:#0a8f2c;border-color:#0a8f2c;}</style>
-	<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;">
-		<div style="display:flex;align-items:center;gap:6px;">
-			<span style="font-size:12px;color:#b35c00;">空间感</span>
-			<span class="space-led" data-level="1"></span>
-			<span class="space-led" data-level="2"></span>
-			<span class="space-led" data-level="3"></span>
-			<span style="font-size:11px;color:#999;">低 / 中 / 强</span>
-		</div>
-		<label style="font-size:12px;">延时 <input type="range" id="space_delay" min="20" max="200" step="5" value="120" style="width:90px;vertical-align:middle;" /> <span id="space_delay_v">120</span> ms</label>
-		<label style="font-size:12px;">湿声 <input type="range" id="space_wet" min="-24" max="0" step="1" value="-9" style="width:80px;vertical-align:middle;" /> <span id="space_wet_v">-9</span> dB</label>
-		<label style="font-size:12px;">低通 <input type="range" id="space_lp" min="1000" max="8000" step="500" value="4000" style="width:90px;vertical-align:middle;" /> <span id="space_lp_v">4000</span> Hz</label>
-		<input type="hidden" id="space_level" value="2" />
 	</div>
 	<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
 		<select id="preset_slot" style="min-width:90px;">
@@ -276,7 +267,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	}
 	function setTone(t){
 		if (!t) return;
-		var ids = ['bass','treble','gain','balance','crossfeed','wide'];
+		var ids = ['bass','treble','gain','balance','crossfeed','wide','space'];
 		for (var i = 0; i < ids.length; i++) {
 			var el = document.getElementById('tone_' + ids[i]);
 			if (el && typeof t[ids[i]] !== 'undefined') {
@@ -289,17 +280,9 @@ input.dim { opacity: .35; filter: grayscale(1); }
 				}
 			}
 		}
-		if (typeof t.space_delay !== 'undefined') {
-			document.getElementById('space_delay').value = t.space_delay;
-			document.getElementById('space_delay_v').textContent = t.space_delay;
-			document.getElementById('space_wet').value = t.space_wet;
-			document.getElementById('space_wet_v').textContent = t.space_wet;
-			document.getElementById('space_lp').value = t.space_lp;
-			document.getElementById('space_lp_v').textContent = t.space_lp;
-			setSpaceLevel(t.space_level || 0, false);
-		}
+
 	}
-	var toneIds = ['bass','treble','gain','balance','crossfeed','wide'];
+	var toneIds = ['bass','treble','gain','balance','crossfeed','wide','space'];
 	for (var ti = 0; ti < toneIds.length; ti++) {
 		(function(k){
 			var el = document.getElementById('tone_' + k);
@@ -573,47 +556,11 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		if (cf) cf.classList.toggle('dim', !(curFx === 'crossfeed' || curFx === 'surround'));
 		if (wd) wd.classList.toggle('dim', curFx !== 'wide');
 	}
-	var SPACE_PRESETS = { 1: { d: 70, w: -15, lp: 6000 }, 2: { d: 120, w: -9, lp: 4000 }, 3: { d: 180, w: -5, lp: 3000 } };
-	function setSpaceLevel(level, setValues){
-		var leds = document.querySelectorAll('.space-led');
-		for (var i = 0; i < leds.length; i++) {
-			if (i < level) leds[i].classList.add('on'); else leds[i].classList.remove('on');
-		}
-		var h = document.getElementById('space_level');
-		if (h) h.value = level;
-		if (setValues && SPACE_PRESETS[level]) {
-			var p = SPACE_PRESETS[level];
-			document.getElementById('space_delay').value = p.d;
-			document.getElementById('space_delay_v').textContent = p.d;
-			document.getElementById('space_wet').value = p.w;
-			document.getElementById('space_wet_v').textContent = p.w;
-			document.getElementById('space_lp').value = p.lp;
-			document.getElementById('space_lp_v').textContent = p.lp;
-		}
-	}
-	var leds = document.querySelectorAll('.space-led');
-	for (var li = 0; li < leds.length; li++) {
-		leds[li].onclick = function(){ setSpaceLevel(parseInt(this.getAttribute('data-level'), 10), true); };
-	}
-	function spaceSliderChanged(){
-		setSpaceLevel(0, false);
-		document.getElementById('space_delay_v').textContent = document.getElementById('space_delay').value;
-		document.getElementById('space_wet_v').textContent = document.getElementById('space_wet').value;
-		document.getElementById('space_lp_v').textContent = document.getElementById('space_lp').value;
-	}
-	['space_delay','space_wet','space_lp'].forEach(function(id){
-		var el = document.getElementById(id);
-		if (el) el.oninput = spaceSliderChanged;
-	});
 	function applyBody(fx){
 		var body = 'eq_on=' + (document.getElementById('eq_en').checked ? '1' : '0');
 		for (var i = 0; i < bandInputs.length; i++) body += '&b' + i + '=' + bandInputs[i].value;
 		for (var k = 0; k < toneIds.length; k++) body += '&t' + k + '=' + document.getElementById('tone_' + toneIds[k]).value;
 		if (fx) body += '&fx=' + encodeURIComponent(fx);
-		body += '&sd=' + document.getElementById('space_delay').value;
-		body += '&sw=' + document.getElementById('space_wet').value;
-		body += '&sl=' + document.getElementById('space_lp').value;
-		body += '&slevel=' + document.getElementById('space_level').value;
 		return body;
 	}
 	var fxBtns = document.querySelectorAll('[data-fx]');
