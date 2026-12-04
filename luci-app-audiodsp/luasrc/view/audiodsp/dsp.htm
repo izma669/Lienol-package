@@ -120,7 +120,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<div class="vtone-col"><span id="tone_space_v" class="vtone-v">60</span><div class="vbox"><input type="range" id="tone_space" class="vrange vtone" min="0" max="100" value="60" /></div><span class="vtone-l">强度</span></div>
 		</div>
 	</div>
-	<div style="margin-top:10px;">
+	<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
 		<button type="button" class="cbi-button" data-preset="flat">平直</button>
 		<button type="button" class="cbi-button" data-preset="pop">流行</button>
 		<button type="button" class="cbi-button" data-preset="rock">摇滚</button>
@@ -130,6 +130,17 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<label style="margin-left:12px;"><input type="checkbox" id="eq_en" checked /> EQ 启用</label>
 		<button type="button" class="cbi-button cbi-button-apply" id="btn_apply" style="margin-left:12px;">应用</button>
 		<span id="msg" style="margin-left:10px;color:#666;"></span>
+		<span style="margin-left:16px;"></span>
+		<select id="preset_slot" style="min-width:70px;">
+			<option value="1">预设 1</option>
+			<option value="2">预设 2</option>
+			<option value="3">预设 3</option>
+		</select>
+		<input type="text" id="preset_name" placeholder="预设名称" style="width:110px;" />
+		<button type="button" class="cbi-button" id="preset_save">保存</button>
+		<button type="button" class="cbi-button" id="preset_load">加载</button>
+		<button type="button" class="cbi-button" id="preset_rename">重命名</button>
+		<span id="preset_msg" style="color:#666;font-size:12px;"></span>
 	</div>
 	<div style="margin-top:12px;border-top:1px solid #eee;padding-top:10px;">
 		<style type="text/css">
@@ -147,20 +158,7 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 		<button type="button" class="cbi-button" data-fx="night">夜间模式</button>
 		<span id="fx_msg" style="margin-left:10px;color:#666;"></span>
 	</div>
-	<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-		<select id="preset_slot" style="min-width:90px;">
-			<option value="1">预设 1</option>
-			<option value="2">预设 2</option>
-			<option value="3">预设 3</option>
-			<option value="4">自定义</option>
-		</select>
-		<input type="text" id="preset_name" placeholder="预设名称" style="width:160px;" />
-		<button type="button" class="cbi-button" id="preset_save">保存</button>
-		<button type="button" class="cbi-button" id="preset_load">加载</button>
-		<button type="button" class="cbi-button" id="preset_rename">重命名</button>
-		<button type="button" class="cbi-button" id="btn_custom">保存为自定义</button>
-		<span id="preset_msg" style="color:#666;font-size:12px;"></span>
-	</div></fieldset>
+</fieldset>
 
 
 <!-- 输出 -->
@@ -367,20 +365,7 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 			if (r && r.presets) renderPresets(r.presets);
 		});
 	};
-	document.getElementById('btn_custom').onclick = function(){
-		var sel = document.getElementById('preset_slot');
-		sel.value = '4';
-		var nameEl = document.getElementById('preset_name');
-		if (!nameEl.value) nameEl.value = '自定义';
-		var msg = document.getElementById('preset_msg');
-		post('<%=url("admin/services/audiodsp/preset")%>', presetBody('save'), function(r){
-			if (r && r.ok) {
-				markCustom(false);
-				if (r.presets) renderPresets(r.presets);
-				if (msg) msg.textContent = '已保存为自定义，可改名后点“重命名”';
-			} else if (msg) msg.textContent = '保存失败';
-		});
-	};
+
 
 	document.getElementById('preset_rename').onclick = function(){
 		var msg = document.getElementById('preset_msg');
