@@ -4,7 +4,7 @@
 include $(TOPDIR)/rules.mk
 
 LUCI_TITLE:=LuCI app for audioDSP (system-wide EQ)
-LUCI_DEPENDS:=+camilladsp +alsa-utils
+LUCI_DEPENDS:=+camilladsp +alsa-utils +kmod-snd-aloop
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-audiodsp
