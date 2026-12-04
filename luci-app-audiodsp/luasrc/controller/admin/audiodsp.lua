@@ -155,7 +155,7 @@ function action_preset()
 		p[slot].b = {}
 		p[slot].t = {}
 		for i = 0, 9 do p[slot].b[i + 1] = tonumber(luci.http.formvalue("b" .. i)) or 50 end
-		for i = 0, 3 do p[slot].t[i + 1] = tonumber(luci.http.formvalue("t" .. i)) or 50 end
+		for i = 0, 2 do p[slot].t[i + 1] = tonumber(luci.http.formvalue("t" .. i)) or 50 end
 		presets_save(p)
 	elseif op == "rename" then
 		p[slot].name = luci.http.formvalue("name") or p[slot].name
@@ -197,7 +197,6 @@ local function yaml_write(card)
 	local bass = ((tonumber(cfg_get("bass", "50")) or 50) - 50) * 0.24
 	local treble = ((tonumber(cfg_get("treble", "50")) or 50) - 50) * 0.24
 	local pregain = ((tonumber(cfg_get("gain", "50")) or 50) - 50) * 0.24
-	local delay = tonumber(cfg_get("delay", "0")) or 0
 	local sd = tonumber(cfg_get("space_delay", "120")) or 120
 	if sd < 20 then sd = 20 end
 	if sd > 200 then sd = 200 end
@@ -210,7 +209,6 @@ local function yaml_write(card)
 	add(string.format("  bass: {type: Biquad, parameters: {type: Lowshelf, freq: 100, gain: %.2f, q: 0.7}}", bass))
 	add(string.format("  treble: {type: Biquad, parameters: {type: Highshelf, freq: 8000, gain: %.2f, q: 0.7}}", treble))
 	add(string.format("  pregain: {type: Gain, parameters: {gain: %.2f}}", pregain))
-	add(string.format("  delay: {type: Delay, parameters: {delay: %d, unit: ms, subsample: false}}", delay))
 	local bal = tonumber(cfg_get("balance", "50")) or 50
 	local bal_l, bal_r = 0, 0
 	local off = bal - 50
@@ -330,7 +328,7 @@ local function yaml_write(card)
 	end
 	add("  - type: Filter")
 	add("    channels: [0, 1]")
-	add("    names: [bass, treble, pregain, delay]")
+	add("    names: [bass, treble, pregain]")
 	add("  - type: Filter")
 	add("    channels: [0]")
 	add("    names: [bal_l]")
@@ -569,7 +567,7 @@ function action_status()
 		cards = cards, card = card, control = control, volume = volume,
 		inputs = inputs, bands = bands, caps = card_caps(card),
 		tone = { bass = tonumber(cfg_get("bass", "50")) or 50, treble = tonumber(cfg_get("treble", "50")) or 50, balance = tonumber(cfg_get("balance", "50")) or 50, crossfeed = tonumber(cfg_get("crossfeed", "0")) or 0, wide = tonumber(cfg_get("wide", "0")) or 0,
-			gain = tonumber(cfg_get("gain", "50")) or 50, delay = tonumber(cfg_get("delay", "0")) or 0,
+			gain = tonumber(cfg_get("gain", "50")) or 50,
 			space_delay = tonumber(cfg_get("space_delay", "120")) or 120, space_wet = tonumber(cfg_get("space_wet", "-9")) or -9, space_lp = tonumber(cfg_get("space_lp", "4000")) or 4000, space_level = tonumber(cfg_get("space_level", "2")) or 2 },
 		eq_enabled = (cfg_get("eq_enabled", "1") ~= "0"),
 		effect = cfg_get("effect", "off"),
@@ -595,14 +593,10 @@ function action_apply()
 		vals[i] = math.floor(v)
 		cfg_set("eq_b" .. i, tostring(vals[i]))
 	end
-	for i, key in ipairs({ "bass", "treble", "gain", "delay", "balance", "crossfeed", "wide" }) do
+	for i, key in ipairs({ "bass", "treble", "gain", "balance", "crossfeed", "wide" }) do
 		local v = tonumber(luci.http.formvalue("t" .. (i - 1)))
-		if not v then v = (key == "delay") and 0 or 50 end
-		if key == "delay" then
-			v = math.max(0, math.min(100, v))
-		else
-			v = math.max(0, math.min(100, v))
-		end
+		if not v then v = 50 end
+		v = math.max(0, math.min(100, v))
 		cfg_set(key, tostring(math.floor(v)))
 	end
 	local sdv = tonumber(luci.http.formvalue("sd"))

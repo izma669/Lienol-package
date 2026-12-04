@@ -110,7 +110,6 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<div class="vtone-col"><span id="tone_bass_v" class="vtone-v">50</span><div class="vbox"><input type="range" id="tone_bass" class="vrange vtone" min="0" max="100" value="50" /></div><span class="vtone-l">低音</span></div>
 		<div class="vtone-col"><span id="tone_treble_v" class="vtone-v">50</span><div class="vbox"><input type="range" id="tone_treble" class="vrange vtone" min="0" max="100" value="50" /></div><span class="vtone-l">高音</span></div>
 		<div class="vtone-col"><span id="tone_gain_v" class="vtone-v">50</span><div class="vbox"><input type="range" id="tone_gain" class="vrange vtone" min="0" max="100" value="50" /></div><span class="vtone-l">增益</span></div>
-		<div class="vtone-col"><span id="tone_delay_v" class="vtone-v">0</span><div class="vbox"><input type="range" id="tone_delay" class="vrange vtone" min="0" max="100" value="0" /></div><span class="vtone-l">延迟 ms</span></div>
 		</div>
 		</div>
 	</div>
@@ -277,7 +276,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	}
 	function setTone(t){
 		if (!t) return;
-		var ids = ['bass','treble','gain','delay','balance','crossfeed','wide'];
+		var ids = ['bass','treble','gain','balance','crossfeed','wide'];
 		for (var i = 0; i < ids.length; i++) {
 			var el = document.getElementById('tone_' + ids[i]);
 			if (el && typeof t[ids[i]] !== 'undefined') {
@@ -300,7 +299,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 			setSpaceLevel(t.space_level || 0, false);
 		}
 	}
-	var toneIds = ['bass','treble','gain','delay','balance','crossfeed','wide'];
+	var toneIds = ['bass','treble','gain','balance','crossfeed','wide'];
 	for (var ti = 0; ti < toneIds.length; ti++) {
 		(function(k){
 			var el = document.getElementById('tone_' + k);
@@ -401,7 +400,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 				var p = r.preset;
 				if (!p) return;
 				if (p.b && p.b.length === bandInputs.length) setBands(p.b);
-				if (p.t) setTone({bass: p.t[0], treble: p.t[1], gain: p.t[2], delay: p.t[3]});
+				if (p.t) setTone({bass: p.t[0], treble: p.t[1], gain: p.t[2]});
 				if (msg) msg.textContent = '已加载';
 				if (r.presets) renderPresets(r.presets);
 			} catch(e) { if (msg) msg.textContent = '加载失败'; }
