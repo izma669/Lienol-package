@@ -336,7 +336,7 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 	function renderPresets(list){
 		presetData = list || [];
 		var sel = document.getElementById('preset_slot');
-		for (var i = 0; i < 4; i++) {
+		for (var i = 0; i < sel.options.length; i++) {
 			var o = sel.options[i];
 			var p = presetData[i];
 			o.textContent = (p && p.name) ? p.name : ('预设 ' + (i + 1));
