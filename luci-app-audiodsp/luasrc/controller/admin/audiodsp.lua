@@ -123,7 +123,7 @@ local function presets_load()
 	local jsonc = require "luci.jsonc"
 	local d = jsonc.parse(fs.readfile(PRESET_FILE) or "") or {}
 	local out = {}
-	for i = 1, 4 do
+	for i = 1, 5 do
 		local x = type(d) == "table" and d[i] or nil
 		if type(x) ~= "table" then x = {} end
 		x.name = x.name or ("预设" .. i)
@@ -147,7 +147,7 @@ end
 
 function action_preset()
 	local slot = tonumber(luci.http.formvalue("slot")) or 1
-	if slot < 1 or slot > 4 then slot = 1 end
+	if slot < 1 or slot > 5 then slot = 1 end
 	local op = luci.http.formvalue("op") or ""
 	local p = presets_load()
 	if op == "save" then
