@@ -161,6 +161,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<span id="card_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
 	<div id="caps_info" style="margin:4px 0 10px 110px;color:#555;font-size:13px;line-height:1.7;"></div>
+	<div style="margin:0 0 10px 110px;color:#666;">输出格式：<span id="out_signal">—</span></div>
 	<div>
 		<label style="display:inline-block;width:110px;">硬件音量</label>
 		<input type="range" id="vol_hw" min="0" max="100" value="80" style="width:320px;vertical-align:middle;" />
@@ -173,7 +174,6 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<input type="range" id="tone_balance" class="balance" min="0" max="100" value="50" style="width:220px;vertical-align:middle;" />
 		<span style="font-weight:bold;color:#555;">R</span>
 	</div>
-	<div style="margin-top:8px;color:#666;">输出格式：<span id="out_signal">—</span></div>
 	<div style="margin-top:10px;">
 		<button type="button" class="cbi-button" id="btn_usb">恢复 USB 声卡（重新绑定驱动）</button>
 		<span id="usb_msg" style="margin-left:8px;color:#666;"></span>
