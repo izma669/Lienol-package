@@ -233,6 +233,10 @@ local function yaml_write(card)
 		fx_filter = "fx_night"
 	elseif fx == "surround" then
 		add("  fx_delay: {type: Delay, parameters: {delay: 12, unit: ms, subsample: false}}")
+	elseif fx == "space" then
+		add("  space_delay: {type: Delay, parameters: {delay: 120, unit: ms, subsample: false}}")
+		add("  space_lp: {type: Biquad, parameters: {type: Lowpass, freq: 4000, q: 0.7}}")
+		add("  space_gain: {type: Gain, parameters: {gain: -9.00}}")
 	end
 	add("")
 	add("mixers:")
@@ -278,6 +282,34 @@ local function yaml_write(card)
 		add("            inverted: true")
 	end
 	add("")
+	add("  space_split:")
+	add("    channels:")
+	add("      in: 2")
+	add("      out: 4")
+	add("    mapping:")
+	for i = 0, 3 do
+		add("      - dest: " .. i)
+		add("        sources:")
+		add("          - channel: " .. (i % 2))
+		add("            gain: 0")
+		add("            inverted: false")
+	end
+	add("  space_merge:")
+	add("    channels:")
+	add("      in: 4")
+	add("      out: 2")
+	add("    mapping:")
+	for i = 0, 1 do
+		add("      - dest: " .. i)
+		add("        sources:")
+		add("          - channel: " .. i)
+		add("            gain: 0")
+		add("            inverted: false")
+		add("          - channel: " .. (i + 2))
+		add("            gain: 0")
+		add("            inverted: false")
+	end
+	add("")
 	add("pipeline:")
 	add("  - type: Mixer")
 	add("    name: stereo")
@@ -296,6 +328,15 @@ local function yaml_write(card)
 	add("  - type: Filter")
 	add("    channels: [1]")
 	add("    names: [bal_r]")
+	if fx == "space" then
+		add("  - type: Mixer")
+		add("    name: space_split")
+		add("  - type: Filter")
+		add("    channels: [2, 3]")
+		add("    names: [space_delay, space_lp, space_gain]")
+		add("  - type: Mixer")
+		add("    name: space_merge")
+	end
 	if fx_filter then
 		add("  - type: Filter")
 		add("    channels: [0, 1]")
@@ -534,7 +575,7 @@ function action_apply()
 	cfg_set("eq_enabled", luci.http.formvalue("eq_on") == "1" and "1" or "0")
 	local fx = luci.http.formvalue("fx")
 	if fx and fx ~= "" then
-		local allowed = { off = true, crossfeed = true, wide = true, bass = true, vocal = true, night = true, surround = true }
+		local allowed = { off = true, crossfeed = true, wide = true, bass = true, vocal = true, night = true, surround = true, space = true }
 		if allowed[fx] then cfg_set("effect", fx) end
 	end
 	local vals = {}
@@ -696,7 +737,7 @@ end
 function action_effect()
 	local sys = require "luci.sys"
 	local fx = luci.http.formvalue("fx") or "off"
-	local allowed = { off = true, crossfeed = true, wide = true, bass = true, vocal = true, night = true, surround = true }
+	local allowed = { off = true, crossfeed = true, wide = true, bass = true, vocal = true, night = true, surround = true, space = true }
 	if not allowed[fx] then fx = "off" end
 	cfg_set("effect", fx)
 	yaml_write(current_card() or "")
