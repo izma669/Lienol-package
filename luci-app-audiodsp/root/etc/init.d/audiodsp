@@ -1,4 +1,6 @@
 #!/bin/sh /etc/rc.common
+
+
 # audioDSP 启动前自检：物理声卡换名后自动修正 /etc/asound.conf
 START=19
 STOP=19
