@@ -155,6 +155,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 <!-- 输出 -->
 <fieldset class="cbi-section">
 	<legend>输入（物理声卡）</legend>
+	<div style="margin:0 0 10px 0;color:#0a8f2c;font-weight:600;">接入的数据流：<span id="out_signal">—</span></div>
 	<div style="margin-bottom:8px;">
 		<label style="display:inline-block;width:110px;">声卡</label>
 		<select id="card_sel" style="min-width:220px;"></select>
@@ -162,7 +163,6 @@ input.dim { opacity: .35; filter: grayscale(1); }
 		<span id="card_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
 	<div id="caps_info" style="margin:4px 0 10px 110px;color:#555;font-size:13px;line-height:1.7;"></div>
-	<div style="margin:0 0 10px 110px;color:#666;">接入的数据流：<span id="out_signal">—</span></div>
 	<div>
 		<label style="display:inline-block;width:110px;">硬件音量</label>
 		<input type="range" id="vol_hw" min="0" max="100" value="80" style="width:320px;vertical-align:middle;" />
@@ -527,7 +527,8 @@ input.dim { opacity: .35; filter: grayscale(1); }
 			var depth = formats.length ? formats.map(fl).join(' / ') : '未知';
 			var rateTxt = rlist.map(rl).join(' / ');
 			var chTxt = chans.length ? chans.join(' / ') : '未知';
-			info.innerHTML = '<b>位深：</b>' + depth + '<br><b>采样率：</b>' + rateTxt + '<br><b>声道：</b>' + chTxt;
+			info.innerHTML = '<b>声卡名称：</b>' + (CARD || '—') + '<br><b>支持位深：</b>' + depth +
+				'<br><b>支持采样标准：</b>' + rateTxt + '<br><b>支持声道数：</b>' + chTxt;
 		}
 	}
 	var curFx = 'off';
