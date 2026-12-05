@@ -476,8 +476,12 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 					var cl = r.mix.clients || [];
 					var names = [];
 					for (var ci = 0; ci < cl.length; ci++) names.push(cl[ci].name + ' (' + cl[ci].pid + ')');
-					ml.textContent = '数据流：PCM ' + r.mix.format + ' / ' + r.mix.rate + ' Hz / ' + (r.mix.channels || 2) + ' 声道 ｜ 设备 ' + r.mix.device + '（dmix）' +
-						' ｜ 缓冲 ' + r.mix.buffer + ' frames（约 ' + r.mix.latency_ms + ' ms） ｜ ' + (r.mix.state || '—');
+					var nstreams = (r.mix.clients || []).length;
+					ml.innerHTML = '合并处理由 <b>dmix</b> 插件负责：<b>' + r.mix.device + '</b><br>' +
+						'缓冲区 ' + r.mix.buffer + ' frames（约 ' + r.mix.latency_ms + ' ms） ｜ 处理格式 <b>PCM ' +
+						r.mix.format + ' / ' + r.mix.rate + ' Hz / ' + (r.mix.channels || 2) + ' 声道</b><br>' +
+						'PCM 流：输入 <b>' + nstreams + '</b> 路（当前活动）→ 合并为 <b>1</b> 路 → 送往 CamillaDSP ｜ ' +
+						(r.mix.state || '—');
 					var sl = document.getElementById('src_line');
 					if (sl) sl.textContent = names.length ? ('当前音频源：' + names.join('、')) : '当前无音频源';
 				}
