@@ -508,6 +508,7 @@ function action_status()
 	local fs = require "nixio.fs"
 	local mix = {
 		device = "dloop",
+		channels = 2,
 		rate = tonumber(cfg_get("samplerate", "44100")) or 44100,
 		format = cfg_get("format", "S16_LE"),
 		period = 1024,
