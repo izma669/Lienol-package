@@ -446,8 +446,20 @@ function action_inputs()
 			end
 		end
 	end
+	local rate = tonumber(cfg_get("samplerate", "44100")) or 44100
+	local fmt = cfg_get("format", "S16_LE")
+	local state = "closed"
+	if lbnum then
+		local st = sys.exec("cat /proc/asound/card" .. lbnum .. "/pcm0p/sub0/status 2>/dev/null") or ""
+		state = st:match("state:%s*(%S+)") or "closed"
+	end
+	local mix = {
+		device = "dloop", rate = rate, format = fmt, channels = 2,
+		buffer = 8192, latency_ms = math.floor(8192 / rate * 1000),
+		state = state, clients = clients,
+	}
 	luci.http.prepare_content("application/json")
-	luci.http.write_json({ inputs = inputs, clients = clients })
+	luci.http.write_json({ inputs = inputs, clients = clients, mix = mix })
 end
 
 function action_status()
