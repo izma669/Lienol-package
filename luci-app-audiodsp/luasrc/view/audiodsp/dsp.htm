@@ -489,9 +489,9 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 		var ml = document.getElementById('mix_line');
 		if (!ml || !mix) return;
 		var n = (mix.clients || []).length;
-		ml.innerHTML = '接收：PCM 流：<b>' + n + '</b> 路（当前活动） → 合并处理由 <b>dmix</b> 插件负责：<b>' +
+		ml.innerHTML = '接收流：<b>' + n + '</b> 路（当前活动） → 合并处理由 <b>dmix</b> 插件负责：<b>' +
 			mix.device + '</b> ｜ 缓冲区 ' + mix.buffer + ' frames（约 ' + mix.latency_ms +
-			' ms） → 输出：PCM 流：<b>1</b> 路';
+			' ms） → 输出流：<b>1</b> 路';
 	}
 	function renderCaps(caps, cur, curFmt){
 		var rs = document.getElementById('rate_sel');
