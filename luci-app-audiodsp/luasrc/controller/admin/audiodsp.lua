@@ -44,6 +44,7 @@ local function flags()
 		mode_owntone = input_mode("owntone", "bypass_owntone"),
 		mode_airplay = input_mode("airplay", "bypass_airplay"),
 		mode_gmrender = input_mode("gmrender", "bypass_gmrender"),
+		copy_out = cfg_get("copy_out", "0") == "1",
 	}
 end
 
@@ -111,6 +112,50 @@ ctl.!default {
     card %s
 }
 ]], rate, rate, card, card)
+	local outdecl
+	if f.copy_out then
+		outdecl = string.format([[pcm.camilla_out {
+    type plug
+    slave.pcm "camilla_copy"
+}
+
+pcm.camilla_copy {
+    type plug
+    slave {
+        pcm {
+            type multi
+            slaves.a.pcm "hw:%s,0"
+            slaves.b.pcm "hw:Loopback,1,0"
+            slaves.a.channels 2
+            slaves.b.channels 2
+            bindings.0.slave a
+            bindings.0.channel 0
+            bindings.1.slave a
+            bindings.1.channel 1
+            bindings.2.slave b
+            bindings.2.channel 0
+            bindings.3.slave b
+            bindings.3.channel 1
+        }
+        rate 48000
+        format S16_LE
+    }
+}
+
+]], card)
+	else
+		outdecl = string.format([[pcm.camilla_out {
+    type plug
+    slave {
+        pcm "hw:%s,0"
+        rate 48000
+        format S16_LE
+    }
+}
+
+]], card)
+	end
+	out = out:gsub("pcm%.null", outdecl .. "pcm.null", 1)
 	return (out:gsub("@FMT@", fmt))
 end
 
@@ -183,7 +228,7 @@ local function yaml_write(card)
 	add("  playback:")
 	add("    type: Alsa")
 	add("    channels: 2")
-	add(string.format('    device: "hw:%s,0"', card))
+	add('    device: "camilla_out"')
 	add("    format: " .. fmt)
 	add("")
 	add("filters:")
@@ -579,6 +624,7 @@ function action_status()
 		eq_enabled = (cfg_get("eq_enabled", "1") ~= "0"),
 		effect = cfg_get("effect", "off"),
 		samplerate = tonumber(cfg_get("samplerate", "44100")) or 44100,
+		copy_out = (cfg_get("copy_out", "0") == "1"),
 		format = cfg_get("format", "S16_LE"),
 		mix = mix,
 		presets = presets_load(),
@@ -723,8 +769,10 @@ function action_card()
 		return
 	end
 	local rate = tonumber(luci.http.formvalue("rate")) or 44100
-	if rate < 8000 or rate > 192000 then rate = 44100 end
+	if rate < 8000 or rate > 192000 then rate = 48000 end
+	local copy = luci.http.formvalue("copy") == "1"
 	cfg_set("samplerate", tostring(rate))
+	cfg_set("copy_out", copy and "1" or "0")
 	cfg_set("card", name)
 	regenerate()
 	yaml_write(name)

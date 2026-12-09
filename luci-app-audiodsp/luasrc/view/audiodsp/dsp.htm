@@ -219,6 +219,7 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 		<label style="display:inline-block;width:110px;">声卡</label>
 		<select id="card_sel" style="min-width:220px;"></select>
 		<button type="button" class="cbi-button" id="btn_card">检测并应用</button>
+		<label style="margin-left:12px;"><input type="checkbox" id="copy_out" /> 复制输出到 Snapcast（48k/S16）</label>
 		<span id="card_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
 	<div id="caps_info" style="margin:4px 0 10px 110px;color:#d35400;font-size:13px;line-height:1.7;"></div>
@@ -515,6 +516,8 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 				var rs = document.getElementById('rate_sel');
 				if (rs) rs.value = String(r.samplerate);
 			}
+			var co = document.getElementById('copy_out');
+			if (co) co.checked = !!r.copy_out;
 			CONTROL = r.control || 'Headphone';
 			document.getElementById('vol_ctl').textContent = CONTROL ? ('(' + CONTROL + ')') : '';
 			var v = r.volume || 0;
@@ -660,7 +663,8 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 		if (!sel.value) return;
 		msg.textContent = '正在重建 ALSA 配置…';
 		post('<%=url("admin/services/audiodsp/card")%>', 'name=' + encodeURIComponent(sel.value) +
-			'&rate=' + document.getElementById('rate_sel').value, function(r){
+			'&rate=' + document.getElementById('rate_sel').value +
+			'&copy=' + (document.getElementById('copy_out').checked ? '1' : '0'), function(r){
 			msg.textContent = (r && r.ok) ? ('已切换到 ' + r.card + ' / ' + r.samplerate + ' Hz') : '失败';
 			setTimeout(loadStatus, 1500);
 		});
