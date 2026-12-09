@@ -32,11 +32,8 @@ a{color:#0b63b6}
 		</div>
 	</div>
 	<div class="card">
-		<div style="font-weight:600;margin-bottom:4px;">客户端</div>
-		<table>
-			<thead><tr><th>名称</th><th>IP</th><th>延迟</th><th>音量</th><th>状态</th></tr></thead>
-			<tbody id="clients"><tr><td colspan="5" class="muted">暂无客户端</td></tr></tbody>
-		</table>
+		<div>客户端数量：<b id="s_clients">0</b></div>
+		<div class="muted" style="margin-top:4px;">客户端详情请在 LuCI 管理页查看。</div>
 	</div>
 	<div class="card">
 		<a id="luci_link" href="#">打开 LuCI 管理页（启动/停止/端口/编码/缓冲）</a>
@@ -69,29 +66,11 @@ function load(){
 		else if(stream.status === 'idle'){ st.className='muted'; st.textContent='空闲'; }
 		else { st.className='muted'; st.textContent=stream.status || '未知'; }
 
-		var tb = $('clients');
-		tb.innerHTML = '';
-		var list = [];
+		var count = 0;
 		(s.groups || []).forEach(function(g){
-			(g.clients || []).forEach(function(c){ list.push(c); });
+			count += (g.clients || []).length;
 		});
-		if(!list.length){
-			var tr=document.createElement('tr');
-			var td=document.createElement('td'); td.colSpan=5; td.className='muted'; td.textContent='暂无客户端';
-			tr.appendChild(td); tb.appendChild(tr); return;
-		}
-		list.forEach(function(c){
-			var tr=document.createElement('tr');
-			var name = (c.host && c.host.name) || '-';
-			var ip = (c.host && c.host.ip) || '-';
-			var lat = (c.config && c.config.latency) || 0;
-			var vol = (c.config && c.config.volume && c.config.volume.percent) || 0;
-			var muted = c.config && c.config.volume && c.config.volume.muted;
-			[name, ip, lat + ' ms', vol + '%', muted ? '静音' : '正常'].forEach(function(v, i){
-				var td=document.createElement('td'); td.textContent=v; tr.appendChild(td);
-			});
-			tb.appendChild(tr);
-		});
+		text($('s_clients'), String(count));
 	}).catch(function(){
 		var st=$('s_state'); st.className='bad'; st.textContent='无法连接服务端';
 	});
