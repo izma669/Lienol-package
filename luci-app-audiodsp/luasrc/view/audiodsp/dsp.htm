@@ -24,6 +24,17 @@ input.vrange::-moz-range-thumb { width:13px; height:13px; border-radius:50%; bor
 .vtone-l { font-size:12px; color:#1e7a5a; height:16px; line-height:16px; }
 input.dim { opacity: .35; filter: grayscale(1); }
 .lit { border-color: #e67e22 !important; box-shadow: 0 0 5px #e67e22; }
+.adsp-tabs { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }.adsp-tabs button.tab { border:1px solid #ccc; background:#fff; color:#444; padding:5px 20px; font-size:13px; cursor:pointer; border-radius:4px; }
+.adsp-tabs button.tab.active { background:#2b7de9; border-color:#2b7de9; color:#fff; font-weight:600; }
+.adsp-tabs button.arrow { border:1px solid #ccc; background:#fff; color:#555; width:30px; height:28px; line-height:1; cursor:pointer; border-radius:4px; padding:0; font-size:16px; }
+.adsp-tabs button.arrow:hover, .adsp-tabs button.tab:hover { border-color:#2b7de9; }
+.lvlrow { display:flex; align-items:center; gap:4px; margin-bottom:2px; }
+.lvltag { width:9px; color:#999; font-weight:600; font-size:11px; }
+.lvltag.grp { width:auto; color:#666; margin-right:2px; }
+.lvltrack { display:block; width:110px; height:8px; background:#ececec; border-radius:4px; overflow:hidden; }
+.lvlfill { display:block; height:100%; width:0; background:#2ecc71; }
+.lvlval { display:block; min-width:52px; color:#888; font-size:11px; }
+.lvlgrp { display:inline-flex; align-items:center; gap:6px; margin:0 4px; }
 </style>
 
 <style type="text/css">
@@ -36,6 +47,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 
 <h2 name="content">音频处理 <span style="font-size:13px;color:#888;font-weight:normal;">audioDSP</span></h2>
 
+
 <div id="eq_missing" style="display:none;color:#c00;margin-bottom:10px;">
 	未检测到 CamillaDSP，请先安装并启动 camilladsp。
 </div>
@@ -43,6 +55,31 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	已检测到 EQ 插件，但当前音频配置尚未应用；请点击下方“检测并应用”。
 </div>
 
+<div class="adsp-tabs" id="adsp_tabs">
+	<button type="button" class="arrow" id="tab_prev" title="上一块">‹</button>
+	<button type="button" class="tab active" id="tab_in" data-tab="0">输入</button>
+	<span class="lvlgrp">
+		<span class="lvltag grp">输入</span>
+		<span>
+			<span class="lvlrow"><span class="lvltag">L</span><span class="lvltrack"><span id="cap_l" class="lvlfill"></span></span><span id="cap_l_t" class="lvlval">—</span></span>
+			<span class="lvlrow"><span class="lvltag">R</span><span class="lvltrack"><span id="cap_r" class="lvlfill"></span></span><span id="cap_r_t" class="lvlval">—</span></span>
+		</span>
+	</span>
+	<button type="button" class="tab" id="tab_proc" data-tab="1">DSP</button>
+	<span class="lvlgrp">
+		<span class="lvltag grp">输出</span>
+		<span>
+			<span class="lvlrow"><span class="lvltag">L</span><span class="lvltrack"><span id="lvl_l" class="lvlfill"></span></span><span id="lvl_l_t" class="lvlval">—</span></span>
+			<span class="lvlrow"><span class="lvltag">R</span><span class="lvltrack"><span id="lvl_r" class="lvlfill"></span></span><span id="lvl_r_t" class="lvlval">—</span></span>
+		</span>
+	</span>
+	<button type="button" class="tab" id="tab_out" data-tab="2">输出</button>
+	<span style="flex:1"></span>
+	<span id="lvl_off" style="display:none;color:#c00;font-size:11px;">未连接 camilladsp:1234</span>
+	<button type="button" class="arrow" id="tab_next" title="下一块">›</button>
+</div>
+
+<div id="pane_in" class="adsp-pane">
 <!-- 输入 -->
 <fieldset class="cbi-section">
 	<legend>输入（音频源）</legend>
@@ -75,6 +112,9 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	</div>
 </fieldset>
 
+</div>
+
+<div id="pane_proc" class="adsp-pane" style="display:none;">
 <!-- DSP -->
 <fieldset class="cbi-section">
 	<legend style="display:none;">DSP</legend>
@@ -83,7 +123,7 @@ input.dim { opacity: .35; filter: grayscale(1); }
 	<div style="display:flex;align-items:flex-end;gap:8px;overflow-x:auto;overflow-y:hidden;padding-bottom:6px;">
 		<div style="display:flex;flex-direction:column;align-items:center;">
 			<div style="font-size:13px;font-weight:600;color:#1a73e8;height:16px;line-height:16px;margin-bottom:2px;width:100%;text-align:center;">10段均衡</div>
-			<div id="bands" style="display:flex;justify-content:flex-start;align-items:flex-end;gap:2px;"></div>
+			<div id="bands" style="display:flex;justify-content:flex-start;align-items:flex-end;gap:1px;"></div>
 		</div>
 		<div style="width:1px;align-self:stretch;background:#ddd;margin:0 8px;"></div>
 		<div style="display:flex;flex-direction:column;align-items:center;">
@@ -158,15 +198,23 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 		<button type="button" class="cbi-button" data-fx="vocal">人声清晰</button>
 		<button type="button" class="cbi-button" data-fx="night">夜间模式</button>
 		<span id="fx_msg" style="margin-left:10px;color:#666;"></span>
+		<span style="display:inline-flex;align-items:center;gap:6px;margin-left:16px;vertical-align:middle;">
+			<span style="color:#666;font-size:12px;">左右平衡</span>
+			<span style="font-weight:bold;color:#555;">L</span>
+			<input type="range" id="tone_balance" class="balance" min="0" max="100" value="50" style="width:170px;vertical-align:middle;" />
+			<span style="font-weight:bold;color:#555;">R</span>
+		</span>
 	</div>
 </fieldset>
 
 
+</div>
+
+<div id="pane_out" class="adsp-pane" style="display:none;">
 <!-- 输出 -->
-<hr style="border:0;border-top:1px solid #ccc;margin:14px 0 10px;" />
+	<div style="margin:0 0 6px 0;color:#0a8f2c;font-weight:600;">接入的数据流：PCM <span id="out_signal">—</span></div>
 <fieldset class="cbi-section">
 	<legend>输出（物理声卡）</legend>
-	<div style="margin:0 0 10px 0;color:#0a8f2c;font-weight:600;">接入的数据流：PCM <span id="out_signal">—</span></div>
 	<div style="margin-bottom:8px;">
 		<label style="display:inline-block;width:110px;">声卡</label>
 		<select id="card_sel" style="min-width:220px;"></select>
@@ -180,17 +228,12 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 		<span id="vol_hw_v">80%</span>
 		<span id="vol_ctl" style="color:#888;font-size:12px;margin-left:8px;"></span>
 	</div>
-	<div style="margin-top:10px;display:flex;align-items:center;gap:8px;">
-		<span style="display:inline-block;width:110px;color:#666;">左右平衡</span>
-		<span style="font-weight:bold;color:#555;">L</span>
-		<input type="range" id="tone_balance" class="balance" min="0" max="100" value="50" style="width:220px;vertical-align:middle;" />
-		<span style="font-weight:bold;color:#555;">R</span>
-	</div>
 	<div style="margin-top:10px;">
 		<button type="button" class="cbi-button" id="btn_usb">恢复 USB 声卡（重新绑定驱动）</button>
 		<span id="usb_msg" style="margin-left:8px;color:#666;"></span>
 	</div>
 </fieldset>
+</div>
 
 <script type="text/javascript">
 (function(){
@@ -234,12 +277,12 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 	// DSP 垂直滑块（从左到右：31Hz → 16kHz）
 	for (var i = 0; i < LABELS.length; i++) {
 		var col = document.createElement('div');
-		col.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:46px;';
+		col.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:38px;';
 		col.innerHTML = '<span id="bv' + i + '" style="font-size:12px;color:#666;height:16px;line-height:16px;">50</span>' +
 			'<div class="vbox">' +
 			'<input type="range" class="vrange veq" min="0" max="100" value="50" data-i="' + i + '" />' +
 			'</div>' +
-			'<span style="font-size:11px;height:16px;line-height:16px;">' + LABELS[i] + '</span>';
+			'<span style="font-size:11px;white-space:nowrap;height:16px;line-height:16px;">' + LABELS[i] + '</span>';
 		bandsBox.appendChild(col);
 		var inp = col.querySelector('input');
 		inp.oninput = function(){
@@ -411,10 +454,6 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 			l1.style.cssText = 'font-size:13px;color:#555;font-weight:600;margin-bottom:2px;';
 			l1.textContent = '输入' + (i + 1) + ' · ' + it.name;
 			card.appendChild(l1);
-			var l2 = document.createElement('div');
-			l2.style.cssText = 'font-size:12px;color:#888;margin-bottom:4px;';
-			l2.textContent = 'PCM: ' + it.pcm;
-			card.appendChild(l2);
 			var l3 = document.createElement('div');
 			l3.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
 			var active = false;
@@ -682,6 +721,85 @@ button[data-fx].fx-active { animation: fxPulse 1.1s infinite; border-color:#0a8f
 		x.send();
 	}
 	setInterval(refreshInputs, 4000);
+
+	// ---- 三块切换: 输入 / 处理 / 输出 ----
+	var PANES = ['in','proc','out'];
+	var tabIdx = 0;
+	function showPane(i){
+		tabIdx = (i + PANES.length) % PANES.length;
+		for (var k = 0; k < PANES.length; k++){
+			var p = document.getElementById('pane_' + PANES[k]);
+			if (p) p.style.display = (k === tabIdx) ? '' : 'none';
+			var b = document.getElementById('tab_' + PANES[k]);
+			if (b) b.className = 'tab' + (k === tabIdx ? ' active' : '');
+		}
+	}
+	var tabBar = document.getElementById('adsp_tabs');
+	if (tabBar){
+		var tabBtns = tabBar.querySelectorAll('button[data-tab]');
+		for (var ti = 0; ti < tabBtns.length; ti++){
+			tabBtns[ti].onclick = (function(btn){
+				return function(){ showPane(parseInt(btn.getAttribute('data-tab'), 10)); };
+			})(tabBtns[ti]);
+		}
+		var pv = document.getElementById('tab_prev'), nx = document.getElementById('tab_next');
+		if (pv) pv.onclick = function(){ showPane(tabIdx - 1); };
+		if (nx) nx.onclick = function(){ showPane(tabIdx + 1); };
+		showPane(0);
+	}
+
+	// ---- 电平表: 直连 camilladsp websocket (ws://<router>:1234) ----
+	var lvlL = document.getElementById('lvl_l');
+	var lvlR = document.getElementById('lvl_r');
+	var capL = document.getElementById('cap_l');
+	var capR = document.getElementById('cap_r');
+	var lvlVals = {
+		l: document.getElementById('lvl_l_t'),
+		r: document.getElementById('lvl_r_t'),
+		cl: document.getElementById('cap_l_t'),
+		cr: document.getElementById('cap_r_t')
+	};
+	var lvlOff = document.getElementById('lvl_off');
+	var wsLvl = null, lvlTimer = null;
+
+	function lvlPaint(el, db){
+		if (!el) return;
+		var p = isFinite(db) ? (db + 60) / 60 : 0;
+		p = Math.max(0, Math.min(1, p));
+		el.style.width = (p * 100).toFixed(1) + '%';
+		el.style.background = (db >= -3) ? '#e74c3c' : (db >= -12 ? '#f1c40f' : '#2ecc71');
+	}
+	function lvlFmt(db){ return isFinite(db) ? db.toFixed(1) + ' dB' : '-∞'; }
+	function lvlSet(el, db){ if (el) el.textContent = lvlFmt(db); }
+	function lvlConnect(){
+		try { wsLvl = new WebSocket('ws://' + location.hostname + ':1234'); }
+		catch (e) { if (lvlOff) lvlOff.style.display = ''; return; }
+		wsLvl.onopen = function(){
+			if (lvlOff) lvlOff.style.display = 'none';
+			lvlTimer = setInterval(function(){
+				try { wsLvl.send('"GetSignalLevels"'); } catch (e) {}
+			}, 150);
+		};
+		wsLvl.onmessage = function(ev){
+			var o; try { o = JSON.parse(ev.data); } catch (e) { return; }
+			var v = o && o.GetSignalLevels && o.GetSignalLevels.value;
+			if (!v) return;
+			var pr = v.playback_rms || [], cr = v.capture_rms || [];
+			var pl = pr.length ? pr[0] : -100, prr = pr.length > 1 ? pr[1] : pl;
+			var cl = cr.length ? cr[0] : -100, crr = cr.length > 1 ? cr[1] : cl;
+			lvlPaint(lvlL, pl); lvlPaint(lvlR, prr);
+			lvlPaint(capL, cl); lvlPaint(capR, crr);
+			lvlSet(lvlVals.l, pl); lvlSet(lvlVals.r, prr);
+			lvlSet(lvlVals.cl, cl); lvlSet(lvlVals.cr, crr);
+		};
+		wsLvl.onclose = function(){
+			clearInterval(lvlTimer);
+			if (lvlOff) lvlOff.style.display = '';
+			setTimeout(lvlConnect, 5000);
+		};
+		wsLvl.onerror = function(){ if (lvlOff) lvlOff.style.display = ''; };
+	}
+	lvlConnect();
 
 	loadStatus();
 })();
