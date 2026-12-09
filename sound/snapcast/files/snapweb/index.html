@@ -54,6 +54,7 @@ function rpc(method, params){
 function text(el, s){ el.textContent = s; }
 
 function load(){
+	if(document.hidden) return;
 	rpc('Server.GetStatus').then(function(r){
 		if(!r || !r.result || !r.result.server){ throw new Error('bad response'); }
 		var s = r.result.server;
@@ -76,7 +77,7 @@ function load(){
 	});
 }
 load();
-setInterval(load, 2000);
+setInterval(load, 10000);
 </script>
 </body>
 </html>
