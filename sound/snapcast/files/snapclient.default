@@ -1,0 +1,1 @@
+SNAPCLIENT_OPTS="-h 192.168.0.254 -p 1704 -s 3 -d hw:audio,0"
