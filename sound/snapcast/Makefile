@@ -38,6 +38,9 @@ define Package/snapserver/install
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/server/etc/snapserver.conf $(1)/etc/snapserver.conf
 	$(SED) 's|^source = .*|source = alsa://?name=camilla\&device=hw:Loopback,0,0|' $(1)/etc/snapserver.conf
 	$(SED) 's|^#sampleformat = .*|sampleformat = 48000:16:2|' $(1)/etc/snapserver.conf
+	$(INSTALL_DIR) $(1)/usr/share/snapserver/snapweb
+	$(INSTALL_DATA) ./files/snapweb/index.html $(1)/usr/share/snapserver/snapweb/index.html
+	$(SED) 's|^#doc_root.*|doc_root = /usr/share/snapserver/snapweb/|' $(1)/etc/snapserver.conf
 endef
 
 define Package/snapclient

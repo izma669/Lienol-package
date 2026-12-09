@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snapcast 控制台</title>
+<style>
+body{margin:0;background:#f4f6f8;color:#222;font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:960px;margin:32px auto;padding:0 16px}
+h1{font-size:22px;margin:0 0 18px}
+.card{background:#fff;border:1px solid #e3e7eb;border-radius:6px;padding:16px 18px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:24px;color:#555}
+.row b{color:#111}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #eee}
+th{color:#666;font-weight:600;font-size:12px}
+.muted{color:#999}
+.ok{color:#0a8f2c;font-weight:600}
+.bad{color:#c00;font-weight:600}
+a{color:#0b63b6}
+</style>
+</head>
+<body>
+<div class="wrap">
+	<h1>Snapcast 控制台</h1>
+	<div class="card">
+		<div class="row">
+			<div>服务端：<b id="s_name">-</b></div>
+			<div>版本：<b id="s_ver">-</b></div>
+			<div>状态：<span id="s_state" class="muted">加载中…</span></div>
+			<div>音频流：<b id="s_stream">-</b></div>
+		</div>
+	</div>
+	<div class="card">
+		<div style="font-weight:600;margin-bottom:4px;">客户端</div>
+		<table>
+			<thead><tr><th>名称</th><th>IP</th><th>延迟</th><th>音量</th><th>状态</th></tr></thead>
+			<tbody id="clients"><tr><td colspan="5" class="muted">暂无客户端</td></tr></tbody>
+		</table>
+	</div>
+	<div class="card">
+		<a id="luci_link" href="#">打开 LuCI 管理页（启动/停止/端口/编码/缓冲）</a>
+	</div>
+</div>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+$('luci_link').href = location.protocol + '//' + location.hostname + '/cgi-bin/luci/admin/services/snapcast';
+
+function rpc(method, params){
+	return fetch('/jsonrpc', {
+		method: 'POST',
+		headers: {'Content-Type':'application/json'},
+		body: JSON.stringify({id:1, jsonrpc:'2.0', method:method, params:params||{}})
+	}).then(function(r){ return r.json(); });
+}
+
+function text(el, s){ el.textContent = s; }
+
+function load(){
+	rpc('Server.GetStatus').then(function(r){
+		if(!r || !r.result || !r.result.server){ throw new Error('bad response'); }
+		var s = r.result.server;
+		text($('s_name'), s.server.host.name || '-');
+		text($('s_ver'), (s.server.snapserver && s.server.snapserver.version) || '-');
+		var stream = (s.streams && s.streams[0]) || {};
+		text($('s_stream'), stream.id || '-');
+		var st = $('s_state');
+		if(stream.status === 'playing'){ st.className='ok'; st.textContent='播放中'; }
+		else if(stream.status === 'idle'){ st.className='muted'; st.textContent='空闲'; }
+		else { st.className='muted'; st.textContent=stream.status || '未知'; }
+
+		var tb = $('clients');
+		tb.innerHTML = '';
+		var list = [];
+		(s.groups || []).forEach(function(g){
+			(g.clients || []).forEach(function(c){ list.push(c); });
+		});
+		if(!list.length){
+			var tr=document.createElement('tr');
+			var td=document.createElement('td'); td.colSpan=5; td.className='muted'; td.textContent='暂无客户端';
+			tr.appendChild(td); tb.appendChild(tr); return;
+		}
+		list.forEach(function(c){
+			var tr=document.createElement('tr');
+			var name = (c.host && c.host.name) || '-';
+			var ip = (c.host && c.host.ip) || '-';
+			var lat = (c.config && c.config.latency) || 0;
+			var vol = (c.config && c.config.volume && c.config.volume.percent) || 0;
+			var muted = c.config && c.config.volume && c.config.volume.muted;
+			[name, ip, lat + ' ms', vol + '%', muted ? '静音' : '正常'].forEach(function(v, i){
+				var td=document.createElement('td'); td.textContent=v; tr.appendChild(td);
+			});
+			tb.appendChild(tr);
+		});
+	}).catch(function(){
+		var st=$('s_state'); st.className='bad'; st.textContent='无法连接服务端';
+	});
+}
+load();
+setInterval(load, 2000);
+</script>
+</body>
+</html>
