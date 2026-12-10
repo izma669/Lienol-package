@@ -19,7 +19,7 @@ define Package/snapserver
   SECTION:=sound
   CATEGORY:=Sound
   TITLE:=Snapcast server
-  DEPENDS:=+alsa-lib +libstdcpp +libatomic +libogg +libflac +libopus +boost +libsoxr +libvorbis +libvorbisidec
+  DEPENDS:=+alsa-lib +libstdcpp +libatomic +libogg +libflac +libopus +boost +libsoxr +libvorbis +libvorbisidec +libexpat
 endef
 
 define Package/snapserver/description
