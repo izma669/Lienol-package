@@ -50,12 +50,17 @@ mpd {
     port = $(uci_get_by_type owntone mpd_port '6600')
 }
 
+fifo {
+    nickname = "snapcast"
+    path = "/tmp/snapfifo"
+}
+
 audio {
     nickname = "Local Audio Output"
     type = "alsa"
     card = "owntone_vol"
     mixer = "owntone_vol"
-    mixer_device = "hw:$card"
+    mixer_device = "hw:1"
 }
 EOF
 }
@@ -198,7 +203,7 @@ owntone_watchdog() {
 			if [ "$enabled" = "1" ]; then
 				logger -t owntone "watchdog: 检测到进程崩溃，正在自动重启..."
 				ensure_softvol
-				$SSD -p $PID -S -b -x $BIN -- -P $PID -c /var/etc/owntone.conf
+	$SSD -p $PID -S -b -x $BIN -- -P $PID -c /var/etc/owntone.conf
 				
 		# 如果开启了自动播放，崩溃重启后延迟触发，避免数据库死锁
 				local autoplay=$(uci_get_by_type owntone autoplay 0)
@@ -292,6 +297,16 @@ EOF
 
 # ---- 音量守护：常驻进程由 owntone 服务带起 ----
 owntone_volguard_start() {
+	( sleep 8
+	  sh /usr/bin/owntone-select-fifo.sh
+	  i=0
+	  while [ $i -lt 18 ]; do
+	    sleep 5
+	    S=$(curl -s http://127.0.0.1:3689/api/player | sed -n 's/.*"state": "\([a-z]*\)".*/\1/p')
+	    [ "$S" = "play" ] && break
+	    { printf 'clear\n'; printf 'add "file:"\n'; printf 'random 1\n'; printf 'repeat 1\n'; printf 'play\n'; } | nc 127.0.0.1 6600 >/dev/null 2>&1
+	    i=$((i+1))
+	  done ) >/dev/null 2>&1 &
 	owntone_volguard_stop
 	sh /usr/bin/owntone-volguard.sh daemon >/dev/null 2>&1 &
 }
@@ -329,8 +344,19 @@ start() {
     sleep 1
 
 	# 启动 owntone 主进程
-	$SSD -p $PID -S -b -x $BIN -- -P $PID -c /var/etc/owntone.conf
-	owntone_volguard_start
+		echo raw > /etc/owntone_fifo_format
+
+$SSD -p $PID -S -b -x $BIN -- -P $PID -c /var/etc/owntone.conf
+	( sleep 8
+	  sh /usr/bin/owntone-select-fifo.sh
+	  i=0
+	  while [ $i -lt 18 ]; do
+	    sleep 5
+	    S=$(curl -s http://127.0.0.1:3689/api/player | sed -n 's/.*"state": "\([a-z]*\)".*/\1/p')
+	    [ "$S" = "play" ] && break
+	    { printf 'clear\n'; printf 'add "file:"\n'; printf 'random 1\n'; printf 'repeat 1\n'; printf 'play\n'; } | nc 127.0.0.1 6600 >/dev/null 2>&1
+	    i=$((i+1))
+	  done ) >/dev/null 2>&1 &
 	( sleep 3; sh /usr/bin/owntone-volguard.sh safe ) >/dev/null 2>&1 &
 
 	# 启动看门狗（后台运行，并保存其 PID）

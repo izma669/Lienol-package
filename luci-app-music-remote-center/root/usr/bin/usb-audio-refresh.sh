@@ -4,7 +4,7 @@
 #   ./usb-audio-refresh.sh       只恢复声卡
 #   ./usb-audio-refresh.sh -r    恢复后重启 owntone / shairport-sync / gmediarender
 DRV=/sys/bus/usb/drivers/snd-usb-audio
-SERVICES="owntone shairport-sync gmediarender"
+SERVICES="owntone shairport-sync gmediarender snapclient"
 RESTART=0
 [ "$1" = "-r" ] && RESTART=1
 
@@ -28,7 +28,7 @@ find_audio_ifaces() {
 log "--- 当前声卡 ---"
 cat /proc/asound/cards
 
-if [ -s /proc/asound/pcm ]; then
+if [ -s /proc/asound/pcm ] && grep -q "\[audio" /proc/asound/cards; then
 	log "声卡和 PCM 已存在，无需恢复"
 	exit 0
 fi
@@ -59,7 +59,7 @@ done
 sleep 2
 log "--- 恢复结果 ---"
 cat /proc/asound/cards
-if [ -s /proc/asound/pcm ]; then
+if [ -s /proc/asound/pcm ] && grep -q "\[audio" /proc/asound/cards; then
 	log "PCM: $(cat /proc/asound/pcm)"
 	aplay -l 2>/dev/null | head -4
 else

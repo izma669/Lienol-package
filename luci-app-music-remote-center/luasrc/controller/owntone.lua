@@ -20,6 +20,7 @@ function index()
     entry({"admin", "nas", "owntone", "browse_dir"}, call("action_browse_dir")).leaf = true
     entry({"admin", "nas", "owntone", "get_softvol"}, call("action_get_softvol")).leaf = true
     entry({"admin", "nas", "owntone", "set_softvol"}, call("action_set_softvol")).leaf = true
+    entry({"admin", "nas", "owntone", "playlist"}, call("action_playlist")).leaf = true
 end
 
 -- 读取 OwnTone 日志末尾（和「日志查看」用的是同一份日志）
@@ -664,9 +665,19 @@ ctl.!default {
 end
 
 function action_restart_service()
-    luci.sys.call("/etc/init.d/owntone restart >/dev/null 2>&1")
+    luci.sys.call("/etc/init.d/owntone stop >/dev/null 2>&1")
+    luci.sys.exec("sleep 2")
+    luci.sys.call("/etc/init.d/owntone start >/dev/null 2>&1")
+    local ok = false
+    for i = 1, 20 do
+        if luci.sys.call("wget -qO- http://127.0.0.1:3689/api/player >/dev/null 2>&1") == 0 then
+            ok = true
+            break
+        end
+        luci.sys.exec("sleep 1")
+    end
     luci.http.prepare_content("application/json")
-    luci.http.write_json({ success = true })
+    luci.http.write_json({ success = ok })
 end
 
 -- 应用定时音量计划（写 UCI + crontab，带 # owntone-vol-N 标识）
@@ -917,4 +928,22 @@ function action_browse_dir()
         parent  = parent,
         dirs    = dirs
     })
+end
+
+function action_playlist()
+    local uci = require("luci.model.uci").cursor()
+    local sid = nil
+    uci:foreach("owntone", "owntone", function(s) sid = s[".name"] end)
+    if not sid then return end
+    local keys = { "en", "time", "days", "mdays", "list", "noautoplay" }
+    for i = 1, 4 do
+        for _, k in ipairs(keys) do
+            local f = "ps" .. i .. "_" .. k
+            local v = luci.http.formvalue(f)
+            if v ~= nil then uci:set("owntone", sid, f, v) end
+        end
+    end
+    uci:commit("owntone")
+    luci.http.prepare_content("application/json")
+    luci.http.write_json({ ok = true })
 end

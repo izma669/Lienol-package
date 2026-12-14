@@ -21,11 +21,41 @@ function updateMarquee(htmlStr, color) {
     np.innerHTML = '<span class="marquee-content">' + htmlStr + '</span>';
 }
 
+// 让数据库提示的右边缘与底部“复位”按钮的右边缘对齐
+function alignOwntoneDbInline() {
+    var inline = document.getElementById('owntone_db_inline');
+    if (!inline) return;
+    var reset = null;
+    var els = document.querySelectorAll('button, input[type=button], input[type=submit], a');
+    for (var i = 0; i < els.length; i++) {
+        var t = (els[i].innerText || els[i].value || '').replace(/\s+/g, '');
+        if (t === '复位') { reset = els[i]; break; }
+    }
+    if (!reset) return;
+    inline.style.marginRight = '0px';
+    var ir = inline.getBoundingClientRect();
+    var rr = reset.getBoundingClientRect();
+    var diff = Math.round(ir.right - rr.right);
+    if (diff > 0) inline.style.marginRight = diff + 'px';
+}
+window.alignOwntoneDbInline = alignOwntoneDbInline;
+window.addEventListener('resize', function(){ setTimeout(alignOwntoneDbInline, 50); });
+
 // 把后端算好的“人话提示”画出来（不再只显示 500/API 之类的原始报错）
 function renderOwntoneHints(target, hints) {
     var box = (typeof target === 'string') ? document.getElementById(target) : target;
     if (!box) return;
     box.innerHTML = '';
+    var inline = document.getElementById('owntone_db_inline');
+    var ctrl = document.getElementById('player_ctrl_status');
+    if (ctrl && ctrl.parentNode && (!inline || inline.parentNode !== ctrl.parentNode)) {
+        if (inline && inline.parentNode) inline.parentNode.removeChild(inline);
+        inline = document.createElement('span');
+        inline.id = 'owntone_db_inline';
+        inline.style.cssText = 'margin-left:auto;align-self:flex-end;color:#1e6b2e;font-size:12px;white-space:nowrap;padding-bottom:2px;';
+        ctrl.parentNode.appendChild(inline);
+    }
+    if (inline) inline.innerHTML = '';
     if (!hints || !hints.length) return;
 
     var styles = {
@@ -37,6 +67,11 @@ function renderOwntoneHints(target, hints) {
 
     for (var i = 0; i < hints.length; i++) {
         var h = hints[i] || {};
+        if (inline && h.text && h.text.indexOf('数据库正常') === 0) {
+            inline.textContent = '✓ ' + h.text;
+            setTimeout(alignOwntoneDbInline, 0);
+            continue;
+        }
         var c = styles[h.level] || styles.info;
         var d = document.createElement('div');
         d.style.cssText = 'background:' + c.bg + ';border:1px solid ' + c.bd + ';color:' + c.fg +

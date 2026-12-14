@@ -16,7 +16,13 @@ s.addremove = false
 s.anonymous = true
 
 s:tab("playback", translate("播放控制选项"))
-s:tab("schedule", translate("定时控制音量"))
+
+local input_rate = s:taboption("playback", DummyValue, "_input_rate", translate("FIFO 输出格式"))
+input_rate.rawhtml = true
+function input_rate.cfgvalue(self, section)
+	return luci.sys.exec("/usr/bin/input-rate.sh 2>/dev/null")
+end
+s:tab("playlist", translate("定时播放"))
 s:tab("basic", translate("基本设置"))
 s:tab("advanced", translate("高级设置"))
 s:tab("logs",     translate("日志查看"))
@@ -105,251 +111,11 @@ autoplay_random.rmempty = false
 autoplay_random:depends("autoplay", "1")
 
 autoplay_repeat = s:taboption("playback", Flag, "autoplay_repeat", translate("列表循环"))
+
+
 autoplay_repeat.default = "0"
 autoplay_repeat.rmempty = false
 autoplay_repeat:depends("autoplay", "1")
-
--- ==================== 定时控制音量（音量守护，最多 4 段） ====================
-local vg_uci = require "luci.model.uci".cursor()
-local vg_enabled = vg_uci:get_first("owntone", "owntone", "volguard_enabled") or "0"
-local sv_enabled = vg_uci:get_first("owntone", "owntone", "safevol_enabled") or "1"
-local sv_vol     = vg_uci:get_first("owntone", "owntone", "safevol_volume") or "1"
-
-local vg_time_opts = '<option value="">(未设置)</option>'
-for vh = 0, 23 do
-    for vm = 0, 50, 10 do
-        local vval = string.format("%02d:%02d", vh, vm)
-        vg_time_opts = vg_time_opts .. string.format('<option value="%s">%s</option>', vval, vval)
-    end
-end
-local vg_vol_opts = ''
-for vv = 0, 100, 1 do
-    vg_vol_opts = vg_vol_opts .. string.format('<option value="%d">%d%%</option>', vv, vv)
-end
-local sv_vol_opts = ''
-for vv = 0, 100, 1 do
-    sv_vol_opts = sv_vol_opts .. string.format('<option value="%d">%d%%</option>', vv, vv)
-end
-
--- 把旧的 all/workday/weekend 转成 1..7 的列表；nil 表示“还没保存过”，默认每天
-local function days_norm(raw)
-    if raw == nil then return "1,2,3,4,5,6,7" end
-    if raw == "all" then return "1,2,3,4,5,6,7" end
-    if raw == "workday" then return "1,2,3,4,5" end
-    if raw == "weekend" then return "6,7" end
-    return raw
-end
-
-local intro = s:taboption("schedule", DummyValue, "_volguard_intro", translate("音量守护"))
-intro.rawhtml = true
-do
-    local tpl = [[
-<div style="margin:4px 0 12px 0;padding:8px 10px;border:1px solid #cfe3f7;background:#f6fbff;border-radius:4px;font-size:12px;color:#555;line-height:1.7;">
-  <b>音量守护</b>：重启或声卡重新插拔后先把音量压到“安全音量”，其余时间按下面时段锁定；每 5 秒检查一次，时段可跨夜，日期按星期勾选，每个时段可单独开关。
-  <div style="margin-top:6px;display:flex;align-items:center;gap:16px;justify-content:flex-start;">
-    <label style="display:flex;align-items:center;gap:5px;font-weight:bold;color:#333;">
-      <input type="checkbox" id="vg_enabled" __VG_CHK__> 启用守护
-    </label>
-    <label style="display:flex;align-items:center;gap:5px;color:#333;">
-      <input type="checkbox" id="sv_enabled" __SV_CHK__> 重启后先压到
-    </label>
-    <select id="sv_volume" style="width:62px;height:26px;border:1px solid #ccc;border-radius:3px;">__SV_OPTS__</select>
-  </div>
-</div>
-<script type="text/javascript">
-(function(){
-  function setSel(id, val){ var el=document.getElementById(id); if(!el) return; for(var i=0;i<el.options.length;i++){ if(el.options[i].value===val){ el.selectedIndex=i; return; } } }
-  setSel('sv_volume','__SV_VOL__');
-  var c1=document.getElementById('vg_enabled'); if(c1) c1.checked = ('__VG_EN__' === '1');
-  var c2=document.getElementById('sv_enabled'); if(c2) c2.checked = ('__SV_EN__' === '1');
-})();
-document.addEventListener('DOMContentLoaded', function(){
-  var rows = document.querySelectorAll('.cbi-value');
-  for (var i = 0; i < rows.length; i++) {
-    if (rows[i].querySelector('[id^="vg"]')) {
-      var t = rows[i].querySelector('.cbi-value-title');
-      if (t) t.style.display = 'none';
-      var f = rows[i].querySelector('.cbi-value-field');
-      if (f) { f.style.width = '100%'; f.style.marginLeft = '0'; }
-    }
-  }
-});
-</script>
-]]
-    local html = tpl:gsub('__VG_CHK__', function() return (vg_enabled == "1") and "checked" or "" end)
-    html = html:gsub('__SV_CHK__', function() return (sv_enabled == "1") and "checked" or "" end)
-    html = html:gsub('__SV_OPTS__', function() return sv_vol_opts end)
-    html = html:gsub('__SV_VOL__', function() return sv_vol end)
-    html = html:gsub('__VG_EN__', function() return vg_enabled end)
-    html = html:gsub('__SV_EN__', function() return sv_enabled end)
-    intro.default = html
-end
-
-local vg_state = s:taboption("schedule", DummyValue, "_volguard_state", "")
-vg_state.rawhtml = true
-vg_state.default = [[
-<div style="margin:0 0 12px 0;padding:8px 10px;border:1px solid #dcdcdc;background:#fcfcfc;border-radius:4px;font-size:13px;line-height:1.7;">
-  <span id="vg_state_text" style="color:#666;">读取中…</span>
-</div>
-<script type="text/javascript">
-(function(){
-  function vgTargetName(t){
-    if (t === 'softvol') return '只锁 OwnTone';
-    if (t === 'hw') return '只锁物理声卡';
-    return 'OwnTone + 物理声卡';
-  }
-  function vgNum(v){ return (typeof v === 'number' && v >= 0) ? (v + '%') : '--'; }
-  function vgRefreshState(){
-    var x = new XMLHttpRequest();
-    x.open('GET', '/cgi-bin/luci/admin/nas/owntone/status', true);
-    x.onreadystatechange = function(){
-      if (x.readyState !== 4 || x.status !== 200) return;
-      var r;
-      try { r = JSON.parse(x.responseText); } catch(e) { return; }
-      var box = document.getElementById('vg_state_text');
-      if (!box) return;
-      var slot;
-      if (r.active_slot && r.active_slot > 0) {
-        slot = '时段' + r.active_slot + '（' + r.slot_start + ' - ' + r.slot_end +
-               ' → ' + r.slot_volume + '%，目标：' + vgTargetName(r.slot_target) + '）';
-      } else {
-        slot = '无（当前不在任何启用的时段内）';
-      }
-      box.innerHTML = 'OwnTone 音量：<b>' + vgNum(r.owntone_volume) + '</b>' +
-        '　|　物理声卡（' + r.hw_control + '，card ' + r.hw_card + '）：<b>' + vgNum(r.hw_volume) + '</b>' +
-        '　|　SOFTVOL：<b>' + vgNum(r.softvol_volume) + '</b>' +
-        '　|　当前生效：<b>' + slot + '</b>';
-    };
-    x.send();
-  }
-  vgRefreshState();
-  setInterval(vgRefreshState, 3000);
-})();
-</script>
-]]
-
-
-local row_tpl = [[
-<div style="display:flex;align-items:center;gap:8px;white-space:nowrap;overflow-x:auto;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed #eee;font-size:13px;">
-  <label style="display:flex;align-items:center;gap:4px;font-weight:bold;min-width:96px;"><input type="checkbox" id="vg__I___en" __EN_CHK__> 时段 __I__</label>
-  <span style="color:#666;font-size:12px;">开始</span>
-  <select id="vg__I___start" style="width:66px;height:26px;border:1px solid #ccc;border-radius:3px;">__TIME_OPTS__</select>
-  <span style="color:#666;font-size:12px;">结束</span>
-  <select id="vg__I___end" style="width:66px;height:26px;border:1px solid #ccc;border-radius:3px;">__TIME_OPTS__</select>
-  <span style="color:#666;font-size:12px;">日期</span>
-  <span style="display:flex;gap:4px;align-items:center;">
-    <label style="display:flex;align-items:center;gap:1px;"><input type="checkbox" id="vg__I___d1">一</label>
-    <label style="display:flex;align-items:center;gap:1px;"><input type="checkbox" id="vg__I___d2">二</label>
-    <label style="display:flex;align-items:center;gap:1px;"><input type="checkbox" id="vg__I___d3">三</label>
-    <label style="display:flex;align-items:center;gap:1px;"><input type="checkbox" id="vg__I___d4">四</label>
-    <label style="display:flex;align-items:center;gap:1px;"><input type="checkbox" id="vg__I___d5">五</label>
-    <label style="display:flex;align-items:center;gap:1px;"><input type="checkbox" id="vg__I___d6">六</label>
-    <label style="display:flex;align-items:center;gap:1px;"><input type="checkbox" id="vg__I___d7">日</label>
-  </span>
-  <span style="color:#666;font-size:12px;">音量</span>
-  <select id="vg__I___volume" style="width:58px;height:26px;border:1px solid #ccc;border-radius:3px;">__VOL_OPTS__</select>
-  <span style="color:#666;font-size:12px;">目标</span>
-  <select id="vg__I___target" style="width:132px;height:26px;border:1px solid #ccc;border-radius:3px;">
-    <option value="both">OwnTone + 物理声卡</option>
-    <option value="softvol">只锁 OwnTone</option>
-    <option value="hw">只锁物理声卡</option>
-  </select>
-</div>
-<script type="text/javascript">
-(function(){
-  var days = '__DAYS__'.split(',');
-  for (var d = 1; d <= 7; d++) {
-    var el = document.getElementById('vg__I___d' + d);
-    if (el) el.checked = (days.indexOf('' + d) >= 0);
-  }
-  function setSel(id, val){ var el=document.getElementById(id); if(!el) return; for(var i=0;i<el.options.length;i++){ if(el.options[i].value===val){ el.selectedIndex=i; return; } } }
-  setSel('vg__I___start','__START__');
-  setSel('vg__I___end','__END__');
-  setSel('vg__I___volume','__VOL__');
-  setSel('vg__I___target','__TGT__');
-})();
-</script>
-]]
-
-for i = 1, 4 do
-    local s_start = vg_uci:get_first("owntone", "owntone", "vg" .. i .. "_start") or ""
-    local s_end   = vg_uci:get_first("owntone", "owntone", "vg" .. i .. "_end") or ""
-    local s_vol   = vg_uci:get_first("owntone", "owntone", "vg" .. i .. "_volume") or "5"
-    local s_tgt   = vg_uci:get_first("owntone", "owntone", "vg" .. i .. "_target") or "both"
-    local s_days  = days_norm(vg_uci:get_first("owntone", "owntone", "vg" .. i .. "_days"))
-    local s_en    = vg_uci:get_first("owntone", "owntone", "vg" .. i .. "_en")
-    if s_en == nil then s_en = "1" end
-
-    local html = row_tpl:gsub('__I__', function() return tostring(i) end)
-    html = html:gsub('__TIME_OPTS__', function() return vg_time_opts end)
-    html = html:gsub('__VOL_OPTS__', function() return vg_vol_opts end)
-    html = html:gsub('__START__', function() return s_start end)
-    html = html:gsub('__END__', function() return s_end end)
-    html = html:gsub('__DAYS__', function() return s_days end)
-    html = html:gsub('__VOL__', function() return s_vol end)
-    html = html:gsub('__TGT__', function() return s_tgt end)
-    html = html:gsub('__EN_CHK__', function() return (s_en == "1") and "checked" or "" end)
-
-    local row = s:taboption("schedule", DummyValue, "_volguard_row_" .. i)
-    row.rawhtml = true
-    row.default = html
-end
-
-local apply_btn = s:taboption("schedule", DummyValue, "_apply_volguard", translate("应用音量守护设置"))
-apply_btn.rawhtml = true
-apply_btn.default = [[
-<button type="button" class="cbi-button cbi-button-apply" onclick="applyVolGuard()">应用音量守护设置</button>
-<div id="vg_status" style="color:#666;font-size:12px;margin-top:6px;"></div>
-<script type="text/javascript">
-function vgVal(id){ var el=document.getElementById(id); return el ? el.value : ''; }
-function vgChk(id){ var el=document.getElementById(id); return (el && el.checked) ? '1' : '0'; }
-function vgDays(i){
-  var out = [];
-  for (var d = 1; d <= 7; d++) {
-    var el = document.getElementById('vg' + i + '_d' + d);
-    if (el && el.checked) out.push(d);
-  }
-  return out.join(',');
-}
-window.applyVolGuard = function(){
-  var st = document.getElementById('vg_status');
-  var p = {
-    enabled: vgChk('vg_enabled'),
-    safevol: vgChk('sv_enabled'),
-    safevol_volume: vgVal('sv_volume') || '1'
-  };
-  for (var i = 1; i <= 4; i++) {
-    p['vg' + i + '_en']     = vgChk('vg' + i + '_en');
-    p['vg' + i + '_start']  = vgVal('vg' + i + '_start');
-    p['vg' + i + '_end']    = vgVal('vg' + i + '_end');
-    p['vg' + i + '_days']   = vgDays(i);
-    p['vg' + i + '_volume'] = vgVal('vg' + i + '_volume') || '5';
-    p['vg' + i + '_target'] = vgVal('vg' + i + '_target') || 'both';
-  }
-  st.innerHTML = '<span style="color:#666;">提交中...</span>';
-  var xhr = new XMLHttpRequest();
-  xhr.open('POST', '/cgi-bin/luci/admin/nas/owntone/apply_volguard', true);
-  xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-  xhr.onreadystatechange = function(){
-    if (xhr.readyState !== 4) return;
-    if (xhr.status === 200) {
-      try {
-        var r = JSON.parse(xhr.responseText);
-        st.innerHTML = r.success
-          ? '<span style="color:green;">✓ 已保存 ' + r.count + ' 个守护时段，安全音量 ' + r.safevol + '%%</span>'
-          : '<span style="color:red;">✗ 保存失败</span>';
-      } catch(e) {
-        st.innerHTML = '<span style="color:green;">✓ 已保存</span>';
-      }
-    } else {
-      st.innerHTML = '<span style="color:red;">✗ 失败 (HTTP ' + xhr.status + ')</span>';
-    }
-  };
-  var body = Object.keys(p).map(function(k){ return encodeURIComponent(k) + '=' + encodeURIComponent(p[k]); }).join('&');
-  xhr.send(body);
-};
-</script>
-]]
 
 -- ==================== 基本设置 ====================
 enable = s:taboption("basic", Flag, "enabled", translate("Enabled"))
@@ -752,64 +518,6 @@ function restartOwntone() {
 ]]
 
 -- ==================== 高级设置 ====================
-local snd_refresh = s:taboption("advanced", DummyValue, "_snd_refresh", translate("刷新并自动配置声卡"))
-snd_refresh.rawhtml = true
-snd_refresh.default = [[
-<div style="padding: 10px 0;">
-    <button type="button" class="cbi-button cbi-button-action" id="refresh_snd_btn" onclick="refreshSoundcard()">刷新并自动配置声卡</button>
-    <div style="color: #888; font-size: 12px; line-height: 1.7; margin-top: 8px;">
-        <b>作用：</b>检测当前 USB 声卡的型号和编号，自动将声卡信息和独立音量控制（owntone_vol）写入 <code>/etc/asound.conf</code>，并重启 OwnTone、AirPlay、DLNA 服务。<br>
-        <b>使用时机：</b>仅在<b>更换 USB 声卡后手动点击一次</b>。平时调节音量请到「服务 → 音频处理 → 输出」页面。
-    </div>
-</div>
-<script type="text/javascript">
-    window.refreshSoundcard = function() {
-        var btn = document.getElementById('refresh_snd_btn');
-        if(!btn) return;
-        btn.disabled = true;
-        var oldText = btn.innerText;
-        btn.innerText = '检测并写入中...';
-
-        var xhr = new XMLHttpRequest();
-        xhr.open('POST', window.owntoneBaseUrl + '/refresh_soundcard', true);
-        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === 4) {
-                btn.disabled = false;
-                btn.innerText = oldText;
-                if (xhr.status === 200) {
-                    try {
-                        var res = JSON.parse(xhr.responseText);
-                        if (res.success) {
-                            window.currentCard = res.card;
-                            window.currentControl = res.control;
-                            var infoEl = document.getElementById('snd_info');
-                            if (infoEl) {
-                                infoEl.innerHTML = '当前声卡: <b>' + res.name + '</b> (hw:' + res.card + ') | 控制项: <b>' + res.control + '</b>';
-                            }
-                            var sliderEl = document.getElementById('hw_vol_slider');
-                            var valEl = document.getElementById('hw_vol_val');
-                            if (typeof res.volume === 'number') {
-                                if (sliderEl) sliderEl.value = res.volume;
-                                if (valEl) valEl.innerText = res.volume + '%';
-                            }
-                            alert('声卡配置已更新，服务已重启。');
-                        } else {
-                            alert('配置失败，请查看系统日志。');
-                        }
-                    } catch(e) {
-                        alert('解析响应失败。');
-                    }
-                } else {
-                    alert('请求失败 (HTTP ' + xhr.status + ')。');
-                }
-            }
-        };
-        xhr.send();
-    };
-</script>
-]]
-
 local diag = s:taboption("advanced", DummyValue, "_alsa_diag", translate("ALSA 诊断"))
 diag.rawhtml = true
 diag.cfgvalue = function(self, section)
@@ -901,6 +609,35 @@ function log_view.cfgvalue(self, section)
     data = data:gsub("([^\r\n]+)", annotate)
 
     return data
+end
+
+
+local plsched = s:taboption("playlist", DummyValue, "_playlist_sched", "")
+plsched.rawhtml = true
+function plsched.cfgvalue(self, section)
+	local f = io.open("/usr/share/owntone/playlist.html", "r")
+	local html = f and f:read("*a") or ""
+	if f then f:close() end
+	local u = require("luci.model.uci").cursor()
+	local function g(k, d)
+		local v = u:get("owntone", "@owntone[0]", k)
+		if v == nil or v == "" then return d end
+		return v
+	end
+	local slots = {}
+	for i = 1, 4 do
+		slots[#slots + 1] = string.format(
+			'{"i":%d,"en":"%s","time":"%s","days":"%s","mdays":"%s","list":"%s","noauto":"%s"}',
+			i, g("ps" .. i .. "_en", "0"), g("ps" .. i .. "_time", ""),
+			g("ps" .. i .. "_days", ""), g("ps" .. i .. "_mdays", ""),
+			g("ps" .. i .. "_list", ""), g("ps" .. i .. "_noautoplay", "1"))
+	end
+	local init = string.format('{"slots":[%s]}', table.concat(slots, ","))
+	return (html:gsub("__INIT__", init))
+end
+
+function m.on_commit(self, map)
+	luci.sys.call("/etc/init.d/owntone restart >/dev/null 2>&1 &")
 end
 
 return m
