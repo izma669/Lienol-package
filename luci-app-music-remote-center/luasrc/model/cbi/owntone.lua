@@ -17,7 +17,7 @@ s.anonymous = true
 
 s:tab("playback", translate("播放控制选项"))
 
-local input_rate = s:taboption("playback", DummyValue, "_input_rate", translate("FIFO 输出格式"))
+local input_rate = s:taboption("playback", DummyValue, "_input_rate", translate("FIFO 输出（路径/格式）"))
 input_rate.rawhtml = true
 function input_rate.cfgvalue(self, section)
 	return luci.sys.exec("/usr/bin/input-rate.sh 2>/dev/null")
