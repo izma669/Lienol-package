@@ -60,7 +60,7 @@ audio {
     type = "alsa"
     card = "owntone_vol"
     mixer = "owntone_vol"
-    mixer_device = "hw:1"
+    mixer_device = "hw:$card"
 }
 EOF
 }
