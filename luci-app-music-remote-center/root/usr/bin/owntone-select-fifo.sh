@@ -1,8 +1,8 @@
 #!/bin/sh
-# Select the Snapcast FIFO output and deselect all other outputs.
+# Select the raw PCM FIFO output and deselect all other outputs.
 API=http://127.0.0.1:3689/api
 OUT=$(curl -s --max-time 3 "$API/outputs") || exit 1
-FID=$(printf '%s' "$OUT" | tr '}' '\n' | grep '"name": "snapcast"' | grep -o '"id": "[0-9]*"' | head -n1 | grep -o '[0-9]*')
+FID=$(printf '%s' "$OUT" | tr '}' '\n' | grep '"type": "fifo"' | grep -o '"id": "[0-9]*"' | head -n1 | grep -o '[0-9]*')
 LID=$(printf '%s' "$OUT" | tr '}' '\n' | grep '"name": "Local Audio Output"' | grep -o '"id": "[0-9]*"' | head -n1 | grep -o '[0-9]*')
 [ -z "$FID" ] && exit 1
 for ID in $(printf '%s' "$OUT" | tr '}' '\n' | grep -o '"id": "[0-9]*"' | grep -o '[0-9]*'); do

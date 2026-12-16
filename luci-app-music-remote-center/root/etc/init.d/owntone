@@ -51,7 +51,7 @@ mpd {
 }
 
 fifo {
-    nickname = "snapcast"
+    nickname = "rawfifo"
     path = "/tmp/snapfifo"
 }
 
