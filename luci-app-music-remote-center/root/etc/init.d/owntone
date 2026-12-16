@@ -60,6 +60,9 @@ audio {
     type = "alsa"
     card = "owntone_vol"
     mixer = "owntone_vol"
+    # 不要写死 hw:0 / hw:1：固件升级、换声卡或 USB 重新枚举后
+    # ALSA card 顺序可能变化；$card 来自 /etc/asound.conf。
+    # 页面“音频混合 → 声卡检测 → 检测并初始化声卡”会重新生成该配置。
     mixer_device = "hw:$card"
 }
 EOF
