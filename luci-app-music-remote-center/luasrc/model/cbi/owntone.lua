@@ -637,6 +637,12 @@ function plsched.cfgvalue(self, section)
 end
 
 function m.on_commit(self, map)
+	local en = luci.model.uci.cursor():get("owntone", "@owntone[0]", "enabled")
+	if en == "1" then
+		luci.sys.call("/etc/init.d/owntone enable >/dev/null 2>&1")
+	else
+		luci.sys.call("/etc/init.d/owntone disable >/dev/null 2>&1")
+	end
 	luci.sys.call("/etc/init.d/owntone restart >/dev/null 2>&1 &")
 end
 
