@@ -33,12 +33,12 @@ G='<span style="color:#008000;font-weight:bold;">'
 E='</span>'
 
 if [ -z "$rate" ]; then
-	printf 'FIFO 路径：%s%s%s ｜ 输出名：%s%s%s<br>源曲目 %s未播放%s' \
-		"$G" "$fifo_path" "$E" "$G" "$fifo_name" "$E" "$G" "$E"
+	printf 'FIFO 路径：%s%s%s<br>源曲目 %s未播放%s' \
+		"$G" "$fifo_path" "$E" "$G" "$E"
 	exit 0
 fi
 
-printf 'FIFO 路径：%s%s%s ｜ 输出名：%s%s%s<br>' \
-	"$G" "$fifo_path" "$E" "$G" "$fifo_name" "$E"
+printf 'FIFO 路径：%s%s%s<br>' \
+	"$G" "$fifo_path" "$E"
 printf '源曲目 %s%s%s Hz ｜ FIFO 输出 %s%s%s Hz / %s16%s bit / %s2%s ch（%s%s%s）' \
 	"$G" "$rate" "$E" "$G" "${fifo_rate:-?}" "$E" "$G" "$E" "$G" "$E" "$G" "${fifo_label:-raw}" "$E"
