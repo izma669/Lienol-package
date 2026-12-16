@@ -1,5 +1,5 @@
 #!/bin/sh
-# Show Owntone FIFO path, I/O format and Snapserver target format.
+# Show Owntone FIFO path and I/O format.
 wget -qO /tmp/ir-player.json http://127.0.0.1:3689/api/player 2>/dev/null
 item=$(/usr/bin/jsonfilter -i /tmp/ir-player.json -e '@.item_id' 2>/dev/null)
 rate=""
@@ -18,7 +18,6 @@ case "$fifo" in
 	*) fifo_rate="$fifo"; fifo_label="$fifo" ;;
 esac
 
-# Read FIFO output path/nickname from the generated owntone config.
 conf=/var/etc/owntone.conf
 [ -f "$conf" ] || conf=/etc/owntone.conf
 fifo_path=""
@@ -30,18 +29,16 @@ fi
 [ -n "$fifo_path" ] || fifo_path="/tmp/snapfifo"
 [ -n "$fifo_name" ] || fifo_name="snapcast"
 
-snap=$(sed -n 's/.*sampleformat=\([0-9][0-9]*\):16:2.*/\1/p' /etc/snapserver.conf | head -n 1)
+G='<span style="color:#008000;font-weight:bold;">'
+E='</span>'
 
 if [ -z "$rate" ]; then
-	printf 'FIFO 路径：<b>%s</b> ｜ 输出名：%s<br>源曲目 <b>未播放</b>' "$fifo_path" "$fifo_name"
+	printf 'FIFO 路径：%s%s%s ｜ 输出名：%s%s%s<br>源曲目 %s未播放%s' \
+		"$G" "$fifo_path" "$E" "$G" "$fifo_name" "$E" "$G" "$E"
 	exit 0
 fi
 
-printf 'FIFO 路径：<b>%s</b> ｜ 输出名：%s<br>' "$fifo_path" "$fifo_name"
-printf '源曲目 %s Hz ｜ FIFO 输出 %s Hz / 16 bit / 2 ch（%s）' \
-	"$rate" "${fifo_rate:-?}" "$fifo_label"
-if [ -n "$snap" ]; then
-	printf '<br>Snapserver 当前 PCM 格式：%s Hz' "$snap"
-fi
-printf '<br>Snapserver 源路径填 <code>%s</code>，PCM 格式填 <code>%s:16:2</code>' \
-	"$fifo_path" "${fifo_rate:-?}"
+printf 'FIFO 路径：%s%s%s ｜ 输出名：%s%s%s<br>' \
+	"$G" "$fifo_path" "$E" "$G" "$fifo_name" "$E"
+printf '源曲目 %s%s%s Hz ｜ FIFO 输出 %s%s%s Hz / %s16%s bit / %s2%s ch（%s%s%s）' \
+	"$G" "$rate" "$E" "$G" "${fifo_rate:-?}" "$E" "$G" "$E" "$G" "$E" "$G" "${fifo_label:-raw}" "$E"
