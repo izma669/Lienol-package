@@ -3,8 +3,8 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=snapcast
 PKG_VERSION:=0.23.0
 PKG_RELEASE:=1
-PKG_SOURCE:=snapcast-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://github.com/badaix/snapcast/archive/refs/tags/v$(PKG_VERSION).tar.gz
+PKG_SOURCE:=v$(PKG_VERSION).tar.gz
+PKG_SOURCE_URL:=https://github.com/badaix/snapcast/archive/refs/tags/
 PKG_HASH:=70efdeea60021f493f77ba1f3d00784911463cad11c6df214ecb19d74899b611
 PKG_BUILD_DIR:=$(BUILD_DIR)/snapcast-$(PKG_VERSION)
 PKG_USE_MIPS16:=0
