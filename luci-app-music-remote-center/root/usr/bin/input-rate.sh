@@ -32,9 +32,19 @@ fi
 G='<span style="color:#008000;font-weight:bold;">'
 E='</span>'
 
+fifo_usage=""
+if [ -x /usr/bin/fifo-usage ]; then
+	set -- $(/usr/bin/fifo-usage "$fifo_path" 2>/dev/null)
+	if [ -n "$2" ] && [ "$2" -gt 0 ] 2>/dev/null; then
+		pct=$(( $1 * 100 / $2 ))
+		fifo_usage=$(printf '<br>FIFO 缓冲：%s%s%s / %s%s%s 字节（%s%d%%%s）' "$G" "$1" "$E" "$G" "$2" "$E" "$G" "$pct" "$E")
+	fi
+fi
+
 if [ -z "$rate" ]; then
 	printf 'FIFO 路径：%s%s%s<br>源曲目 %s未播放%s' \
 		"$G" "$fifo_path" "$E" "$G" "$E"
+	printf '%s' "$fifo_usage"
 	exit 0
 fi
 
@@ -42,3 +52,4 @@ printf 'FIFO 路径：%s%s%s<br>' \
 	"$G" "$fifo_path" "$E"
 printf '源曲目 %s%s%s Hz ｜ FIFO 输出 %s%s%s Hz / %s16%s bit / %s2%s ch（%s%s%s）' \
 	"$G" "$rate" "$E" "$G" "${fifo_rate:-?}" "$E" "$G" "$E" "$G" "$E" "$G" "${fifo_label:-raw}" "$E"
+printf '%s' "$fifo_usage"
