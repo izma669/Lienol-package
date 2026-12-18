@@ -306,6 +306,23 @@ owntone_volguard_stop() {
 }
 
 start() {
+	# 串行化启动，并阻止并发/重复 start 拉起第二个 OwnTone。
+	# 开机脚本、LuCI 保存、音量守护可能同时调用 start；两个实例会争抢 SQLite
+	# 导致 "database is locked/incompatible" 和看门狗风暴。
+	local LOCK=/var/run/owntone_start.lock
+	if ! mkdir "$LOCK" 2>/dev/null; then
+		local old=$(cat "$LOCK/pid" 2>/dev/null)
+		if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+			return 0
+		fi
+		rm -rf "$LOCK"
+		mkdir "$LOCK" 2>/dev/null || return 0
+	fi
+	echo $$ > "$LOCK/pid"
+	trap 'rm -rf "$LOCK"' EXIT INT TERM
+	if [ -f $PID ] && kill -0 $(cat $PID) 2>/dev/null; then
+		return 0
+	fi
     # 首次启动延迟（仅系统开机时生效，手动重启不延迟）
     local DELAY_FLAG=/tmp/.owntone_boot_done
     if [ ! -f "$DELAY_FLAG" ]; then
