@@ -32,24 +32,45 @@ fi
 G='<span style="color:#008000;font-weight:bold;">'
 E='</span>'
 
-fifo_usage=""
+fifo_buffer="—"
 if [ -x /usr/bin/fifo-usage ]; then
 	set -- $(/usr/bin/fifo-usage "$fifo_path" 2>/dev/null)
 	if [ -n "$2" ] && [ "$2" -gt 0 ] 2>/dev/null; then
 		pct=$(( $1 * 100 / $2 ))
-		fifo_usage=$(printf '<br>FIFO 缓冲：%s%s%s / %s%s%s 字节（%s%d%%%s）' "$G" "$1" "$E" "$G" "$2" "$E" "$G" "$pct" "$E")
+		fifo_buffer=$(printf '<span style="color:#008000;font-weight:bold;">%s</span> / <span style="color:#008000;font-weight:bold;">%s</span> 字节（<span style="color:#008000;font-weight:bold;">%d%%</span>）' "$1" "$2" "$pct")
 	fi
 fi
+fifo_path_line=$(printf 'FIFO 路径：%s%s%s ｜ 缓冲池：<span id="owntone-fifo-buffer">%s</span>' "$G" "$fifo_path" "$E" "$fifo_buffer")
+fifo_script=$(cat <<'FIFOEOF'
+<script>
+(function() {
+  if (window.__owntoneFifoTimer) clearInterval(window.__owntoneFifoTimer);
+  function refresh() {
+    fetch('/cgi-bin/luci/admin/nas/owntone/fifo_usage', { cache: 'no-store' })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        var el = document.getElementById('owntone-fifo-buffer');
+        if (!el || !d || !d.cap) return;
+        var pct = Math.round((d.used || 0) * 100 / d.cap);
+        el.innerHTML = '<span style="color:#008000;font-weight:bold;">' + (d.used || 0) +
+          '</span> / <span style="color:#008000;font-weight:bold;">' + d.cap +
+          '</span> 字节（<span style="color:#008000;font-weight:bold;">' + pct + '%</span>）';
+      }).catch(function() {});
+  }
+  refresh();
+  window.__owntoneFifoTimer = setInterval(refresh, 1000);
+})();
+</script>
+FIFOEOF
+)
 
 if [ -z "$rate" ]; then
-	printf 'FIFO 路径：%s%s%s<br>源曲目 %s未播放%s' \
-		"$G" "$fifo_path" "$E" "$G" "$E"
-	printf '%s' "$fifo_usage"
+	printf '%s<br>源曲目 %s未播放%s%s' \
+		"$fifo_path_line" "$G" "$E" "$fifo_script"
 	exit 0
 fi
 
-printf 'FIFO 路径：%s%s%s<br>' \
-	"$G" "$fifo_path" "$E"
+printf '%s<br>' "$fifo_path_line"
 printf '源曲目 %s%s%s Hz ｜ FIFO 输出 %s%s%s Hz / %s16%s bit / %s2%s ch（%s%s%s）' \
 	"$G" "$rate" "$E" "$G" "${fifo_rate:-?}" "$E" "$G" "$E" "$G" "$E" "$G" "${fifo_label:-raw}" "$E"
-printf '%s' "$fifo_usage"
+printf '%s' "$fifo_script"

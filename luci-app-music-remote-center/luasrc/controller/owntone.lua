@@ -21,6 +21,7 @@ function index()
     entry({"admin", "nas", "owntone", "get_softvol"}, call("action_get_softvol")).leaf = true
     entry({"admin", "nas", "owntone", "set_softvol"}, call("action_set_softvol")).leaf = true
     entry({"admin", "nas", "owntone", "playlist"}, call("action_playlist")).leaf = true
+    entry({"admin", "nas", "owntone", "fifo_usage"}, call("action_fifo_usage")).leaf = true
 end
 
 -- 读取 OwnTone 日志末尾（和「日志查看」用的是同一份日志）
@@ -946,4 +947,11 @@ function action_playlist()
     uci:commit("owntone")
     luci.http.prepare_content("application/json")
     luci.http.write_json({ ok = true })
+end
+
+function action_fifo_usage()
+    local out = luci.sys.exec("/usr/bin/fifo-usage /tmp/snapfifo 2>/dev/null") or ""
+    local used, cap = out:match("^(%d+)%s+(%d+)")
+    luci.http.prepare_content("application/json")
+    luci.http.write_json({ used = tonumber(used) or 0, cap = tonumber(cap) or 0 })
 end
