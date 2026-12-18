@@ -20,5 +20,5 @@ elif [ "$mode" = "http" ]; then
 	else
 		color="#c00"; state="未运行"
 	fi
-	printf '<div style="line-height:1.8;">HTTP 流服务：<span style="color:%s;font-weight:bold;">%s</span>（端口 %s）<br>WAV：<code>/stream.wav</code> ｜ PCM：<code>/stream.pcm</code><br>采样率参数：<code>?rate=44100|48000|96000</code></div>' "$color" "$state" "$port"
+	printf '<div style="line-height:1.8;">HTTP 流服务：<span style="color:%s;font-weight:bold;">%s</span>（端口 %s）<br>WAV：<code>/stream.wav</code><br>采样率参数：<code>?rate=44100|48000|96000</code></div>' "$color" "$state" "$port"
 fi
