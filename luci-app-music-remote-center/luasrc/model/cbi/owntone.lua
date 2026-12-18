@@ -498,7 +498,8 @@ function service_ctrl.cfgvalue(self, section)
     local running = (luci.sys.call("pidof owntone >/dev/null 2>&1") == 0)
     local enabled = (luci.model.uci.cursor():get("owntone", "@owntone[0]", "enabled") == "1")
     local state = running and '<span style="color:#008000;font-weight:bold;">运行中</span>' or '<span style="color:#c00;font-weight:bold;">已停止</span>'
-    local auto = enabled and '已开启' or '已关闭'
+    local init_on = (luci.sys.call("/etc/init.d/owntone enabled >/dev/null 2>&1") == 0)
+    local auto = init_on and '已开启' or (enabled and '配置已开启，但脚本未启用' or '已关闭')
     return string.format([[
 <div style="margin:6px 0 10px 0;line-height:1.8;">
   <div>当前状态：<span id="owntone_service_state">%s</span> ｜ 开机自动启动：%s</div>
