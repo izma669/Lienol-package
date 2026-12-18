@@ -52,7 +52,7 @@
  streaming_pcm_common(struct httpd_request *hreq, bool wav)
  {
    struct streaming_session *session = NULL;
-@@ -416,11 +380,6 @@
+@@ -410,11 +374,6 @@
  static struct httpd_uri_map streaming_handlers[] =
    {
      {
@@ -64,12 +64,12 @@
        .regexp = "^/stream.wav$",
        .handler = streaming_wav_handler,
        .flags = HTTPD_HANDLER_REALTIME,
-@@ -500,7 +459,7 @@
+@@ -489,7 +448,7 @@
    .name = "Streaming",
    .type = MODULE_STREAMING,
    .logdomain = L_STREAMING,
--  .fullpaths = { "/stream.mp3", "/stream.wav", "/stream.pcm", NULL },
-+  .fullpaths = { "/stream.wav", "/stream.pcm", NULL },
+-  .fullpaths = { "/stream.mp3", "/stream.wav", NULL },
++  .fullpaths = { "/stream.wav", NULL },
    .handlers = streaming_handlers,
    .init = streaming_init,
    .request = streaming_request,
