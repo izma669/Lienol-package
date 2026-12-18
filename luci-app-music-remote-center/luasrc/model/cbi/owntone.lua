@@ -16,16 +16,16 @@ s.addremove = false
 s.anonymous = true
 
 s:tab("playback", translate("播放控制选项"))
-
-local input_rate = s:taboption("playback", DummyValue, "_input_rate", translate("FIFO 源流输出（路径/格式）"))
-input_rate.rawhtml = true
-function input_rate.cfgvalue(self, section)
-	return luci.sys.exec("/usr/bin/input-rate.sh 2>/dev/null")
-end
 s:tab("playlist", translate("定时播放"))
 s:tab("basic", translate("基本设置"))
 s:tab("advanced", translate("高级设置"))
 s:tab("logs",     translate("日志查看"))
+
+local input_rate = s:taboption("advanced", DummyValue, "_input_rate", translate("FIFO 源流输出（路径/格式）"))
+input_rate.rawhtml = true
+function input_rate.cfgvalue(self, section)
+	return luci.sys.exec("/usr/bin/input-rate.sh 2>/dev/null")
+end
 
 
 -- SOFTVOL 软件音量（asound.conf 里 owntone_vol 控件，紧挨着物理声卡音量）
@@ -553,7 +553,22 @@ diag.cfgvalue = function(self, section)
 ]], esc(cards), esc(ctrls), esc(phys), esc(phys), esc(pctrls), esc(asound))
 end
 
+
+-- ==================== 输出状态 ====================
+local alsa_out = s:taboption("advanced", DummyValue, "_alsa_out", translate("ALSA 本地输出"))
+alsa_out.rawhtml = true
+function alsa_out.cfgvalue(self, section)
+    return luci.sys.exec("/usr/bin/owntone-output-status.sh alsa 2>/dev/null") or ""
+end
+
+local http_out = s:taboption("advanced", DummyValue, "_http_out", translate("HTTP 流输出"))
+http_out.rawhtml = true
+function http_out.cfgvalue(self, section)
+    return luci.sys.exec("/usr/bin/owntone-output-status.sh http 2>/dev/null") or ""
+end
+
 -- ==================== 日志查看 ====================
+
 refresh_btn = s:taboption("logs", DummyValue, "_refresh_btn")
 refresh_btn.rawhtml = true
 refresh_btn.default = [[
