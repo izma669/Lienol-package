@@ -335,8 +335,7 @@ start() {
 	gen_config_file
 	mkdir -p /var/cache/owntone
 
-	local enabled=$(uci_get_by_type owntone enabled 0)
-	[ "$enabled" = "0" ] && return 1
+	# enabled 只控制开机自启；手动启动仍由 LuCI 的“服务控制”负责。
 
 	# 先清理可能残留的看门狗进程
 	[ -f $WATCHDOG_PID ] && kill $(cat $WATCHDOG_PID) 2>/dev/null

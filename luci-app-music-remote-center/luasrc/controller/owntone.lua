@@ -16,6 +16,7 @@ function index()
     entry({"admin", "nas", "owntone", "apply_schedule"}, call("action_apply_schedule")).leaf = true
     entry({"admin", "nas", "owntone", "sync_schedule"}, call("action_sync_schedule")).leaf = true
     entry({"admin", "nas", "owntone", "restart_service"}, call("action_restart_service")).leaf = true
+    entry({"admin", "nas", "owntone", "service_action"}, call("action_service_action")).leaf = true
     entry({"admin", "nas", "owntone", "player_control"}, call("player_control")).leaf = true
     entry({"admin", "nas", "owntone", "browse_dir"}, call("action_browse_dir")).leaf = true
     entry({"admin", "nas", "owntone", "get_softvol"}, call("action_get_softvol")).leaf = true
@@ -496,24 +497,47 @@ function action_rebuild_db()
     local db = uci:get_first("owntone", "owntone", "db_path") or ""
     local fs = require "nixio.fs"
 
-    luci.sys.call("/etc/init.d/owntone stop >/dev/null 2>&1")
-    luci.sys.exec("sleep 2")
-
-    if db ~= "" then
-        if fs.access(db) then fs.unlink(db) end
-        if fs.access(db .. "-wal") then fs.unlink(db .. "-wal") end
-        if fs.access(db .. "-shm") then fs.unlink(db .. "-shm") end
+    local function alive()
+        return luci.sys.call("pidof owntone >/dev/null 2>&1") == 0
     end
 
-    local rc = luci.sys.call("/etc/init.d/owntone start >/dev/null 2>&1")
-    local err = nil
-    if rc ~= 0 then err = "启动服务失败，请查看日志查看" end
+    if db == "" then
+        luci.http.prepare_content("application/json")
+        luci.http.write_json({ success = false, error = "数据库路径为空" })
+        return
+    end
+
+    luci.sys.call("/etc/init.d/owntone stop >/dev/null 2>&1")
+    local i = 0
+    while alive() and i < 25 do
+        luci.sys.exec("sleep 1")
+        i = i + 1
+    end
+    if alive() then
+        luci.http.prepare_content("application/json")
+        luci.http.write_json({ success = false, error = "服务未能停止，已取消重建" })
+        return
+    end
+
+    if fs.access(db) then fs.unlink(db) end
+    if fs.access(db .. "-wal") then fs.unlink(db .. "-wal") end
+    if fs.access(db .. "-shm") then fs.unlink(db .. "-shm") end
+
+    luci.sys.call("/etc/init.d/owntone start >/dev/null 2>&1")
+    local ok = false
+    for i = 1, 25 do
+        if luci.sys.call("wget -qO- http://127.0.0.1:3689/api/player >/dev/null 2>&1") == 0 then
+            ok = true
+            break
+        end
+        luci.sys.exec("sleep 1")
+    end
 
     luci.http.prepare_content("application/json")
     luci.http.write_json({
-        success = (rc == 0),
+        success = ok,
         db = db,
-        error = err
+        error = (not ok) and "启动服务失败，请查看日志" or nil
     })
 end
 
@@ -665,21 +689,38 @@ ctl.!default {
     })
 end
 
-function action_restart_service()
-    luci.sys.call("/etc/init.d/owntone stop >/dev/null 2>&1")
-    luci.sys.exec("sleep 2")
-    luci.sys.call("/etc/init.d/owntone start >/dev/null 2>&1")
-    local ok = false
-    for i = 1, 20 do
-        if luci.sys.call("wget -qO- http://127.0.0.1:3689/api/player >/dev/null 2>&1") == 0 then
-            ok = true
-            break
-        end
-        luci.sys.exec("sleep 1")
+function action_service_action()
+    local action = luci.http.formvalue("action") or ""
+    if action ~= "start" and action ~= "stop" and action ~= "restart" then
+        luci.http.prepare_content("application/json")
+        luci.http.write_json({ success = false, error = "无效操作" })
+        return
     end
+
+    luci.sys.call("/etc/init.d/owntone " .. action .. " >/dev/null 2>&1")
+    local ok = false
+    if action == "stop" then
+        for i = 1, 20 do
+            if luci.sys.call("pidof owntone >/dev/null 2>&1") ~= 0 then
+                ok = true
+                break
+            end
+            luci.sys.exec("sleep 1")
+        end
+    else
+        for i = 1, 25 do
+            if luci.sys.call("wget -qO- http://127.0.0.1:3689/api/player >/dev/null 2>&1") == 0 then
+                ok = true
+                break
+            end
+            luci.sys.exec("sleep 1")
+        end
+    end
+
     luci.http.prepare_content("application/json")
     luci.http.write_json({ success = ok })
 end
+
 
 -- 应用定时音量计划（写 UCI + crontab，带 # owntone-vol-N 标识）
 function action_apply_schedule()

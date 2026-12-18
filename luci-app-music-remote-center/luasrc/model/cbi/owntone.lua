@@ -118,9 +118,10 @@ autoplay_repeat.rmempty = false
 autoplay_repeat:depends("autoplay", "1")
 
 -- ==================== 基本设置 ====================
-enable = s:taboption("basic", Flag, "enabled", translate("Enabled"))
+enable = s:taboption("basic", Flag, "enabled", translate("开机自动启动"))
 enable.default = "0"
 enable.rmempty = false
+enable.description = translate("取消后会立即停止服务并取消开机启动；下方“服务控制”可手动启动。")
 
 port = s:taboption("basic", Value, "port", translate("Port"))
 port.rmempty = false
@@ -150,7 +151,7 @@ window.rebuildOwntoneDb = function() {
     var old = btn.innerText;
     btn.innerText = '重建中...';
     var xhr = new XMLHttpRequest();
-    xhr.open('POST', window.owntoneBaseUrl + '/rebuild_db', true);
+    xhr.open('POST', '/cgi-bin/luci/admin/nas/owntone/rebuild_db', true);
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
     xhr.onreadystatechange = function() {
         if (xhr.readyState !== 4) return;
@@ -491,31 +492,46 @@ mpd_port.description = translate("默认 6600。如果你用 MPD 客户端（如
 readme = s:taboption("basic", DummyValue, "readme", translate("Readme"))
 readme.description = translate("About iOS Remote Pairing: <br />1. Open the web interface <br /> 2. Start iPhone Remote APP, go to Settings, Add Library<br />3. Enter the pair code in the web interface")
 
-local restart_btn = s:taboption("basic", DummyValue, "_restart_btn", translate("重启Owntone服务器"))
-restart_btn.rawhtml = true
-restart_btn.default = [[
-<button type="button" class="cbi-button cbi-button-action" onclick="restartOwntone()">重启 Owntone 服务器</button>
-<span id="restart_status" style="margin-left:10px;color:#666;font-size:12px;"></span>
+local service_ctrl = s:taboption("basic", DummyValue, "_service_ctrl", translate("服务控制"))
+service_ctrl.rawhtml = true
+function service_ctrl.cfgvalue(self, section)
+    local running = (luci.sys.call("pidof owntone >/dev/null 2>&1") == 0)
+    local enabled = (luci.model.uci.cursor():get("owntone", "@owntone[0]", "enabled") == "1")
+    local state = running and '<span style="color:#008000;font-weight:bold;">运行中</span>' or '<span style="color:#c00;font-weight:bold;">已停止</span>'
+    local auto = enabled and '已开启' or '已关闭'
+    return string.format([[
+<div style="margin:6px 0 10px 0;line-height:1.8;">
+  <div>当前状态：<span id="owntone_service_state">%s</span> ｜ 开机自动启动：%s</div>
+  <div style="margin-top:6px;">
+    <button type="button" class="cbi-button cbi-button-action" onclick="owntoneServiceAction('start')">启动服务</button>
+    <button type="button" class="cbi-button cbi-button-reset" onclick="owntoneServiceAction('stop')">停止服务</button>
+    <button type="button" class="cbi-button cbi-button-action" onclick="owntoneServiceAction('restart')">重启服务</button>
+    <span id="owntone_service_status" style="margin-left:10px;color:#666;font-size:12px;"></span>
+  </div>
+</div>
 <script type="text/javascript">
-function restartOwntone() {
-    var status = document.getElementById('restart_status');
-    status.innerHTML = '正在重启...';
+function owntoneServiceAction(action) {
+    var status = document.getElementById('owntone_service_status');
+    if (status) status.innerHTML = '处理中...';
     var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/cgi-bin/luci/admin/nas/owntone/restart_service', true);
+    xhr.open('POST', '/cgi-bin/luci/admin/nas/owntone/service_action', true);
+    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
     xhr.onreadystatechange = function() {
-        if (xhr.readyState === 4) {
-            if (xhr.status === 200) {
-                status.innerHTML = '<span style="color:green;">✓ 已重启</span>';
-            } else {
-                status.innerHTML = '<span style="color:red;">✗ 失败</span>';
-            }
+        if (xhr.readyState !== 4) return;
+        var ok = false;
+        try { var r = JSON.parse(xhr.responseText); ok = !!(r && r.success); } catch (e) {}
+        if (status) {
+            if (ok) status.innerHTML = '<span style="color:green;">✓ 已执行</span>';
+            else status.innerHTML = '<span style="color:red;">✗ 失败</span>';
         }
+        if (ok) setTimeout(function(){ location.reload(); }, 800);
     };
-    xhr.send();
+    xhr.send('action=' + encodeURIComponent(action));
 }
 </script>
-]]
+]] , state, auto)
+end
 
 -- ==================== 高级设置 ====================
 local diag = s:taboption("advanced", DummyValue, "_alsa_diag", translate("ALSA 诊断"))
@@ -655,10 +671,11 @@ function m.on_commit(self, map)
 	local en = luci.model.uci.cursor():get("owntone", "@owntone[0]", "enabled")
 	if en == "1" then
 		luci.sys.call("/etc/init.d/owntone enable >/dev/null 2>&1")
+		luci.sys.call("/etc/init.d/owntone restart >/dev/null 2>&1 &")
 	else
 		luci.sys.call("/etc/init.d/owntone disable >/dev/null 2>&1")
+		luci.sys.call("/etc/init.d/owntone stop >/dev/null 2>&1 &")
 	end
-	luci.sys.call("/etc/init.d/owntone restart >/dev/null 2>&1 &")
 end
 
 return m
