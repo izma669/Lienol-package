@@ -105,17 +105,21 @@ local function build_hints(e, log)
         local uci_d = require("luci.model.uci").cursor()
         local dbp = uci_d:get_first("owntone", "owntone", "db_path") or ""
 
-        if lib.updating then
-            add("info", "数据库正在扫描中：已收录 " .. tostring(lib.songs or 0) ..
-                " 首歌曲，扫描完成后会自动更新。")
-        elseif (lib.songs or 0) > 0 then
-            local sz = ""
-            if dbp ~= "" and fs.access(dbp) then
-                local st = fs.stat(dbp)
-                if st and st.size then
+        local sz = ""
+        if dbp ~= "" and fs.access(dbp) then
+            local st = fs.stat(dbp)
+            if st and st.size then
+                if st.size >= 1048576 then
                     sz = string.format("，数据库 %.1f MB", st.size / 1048576)
+                else
+                    sz = string.format("，数据库 %.0f KB", st.size / 1024)
                 end
             end
+        end
+
+        if lib.updating then
+            add("info", "数据库正在扫描中：已收录 " .. tostring(lib.songs or 0) .. " 首歌曲" .. sz)
+        elseif (lib.songs or 0) > 0 then
             add("ok", "数据库正常：已收录 " .. tostring(lib.songs) .. " 首歌曲" .. sz)
         end
     end
@@ -130,13 +134,9 @@ local function build_hints(e, log)
     end
 
     local lib = e.library or {}
-    if (lib.songs or 0) == 0 then
-        if lib.updating then
-            add("info", "正在扫描音乐库，还没有扫描到歌曲。首次扫描大约需要 1 分钟，扫描完成后才能播放。")
-        else
-            add("error", "音乐库是空的：一首歌都没有扫描到。请到「基本设置」检查“音乐目录”（当前：" ..
-                (e.directories ~= "" and e.directories or "未配置") .. "），确认目录存在后保存并重启服务。")
-        end
+    if (lib.songs or 0) == 0 and not lib.updating then
+        add("error", "音乐库是空的：一首歌都没有扫描到。请到「基本设置」检查“音乐目录”（当前：" ..
+            (e.directories ~= "" and e.directories or "未配置") .. "），确认目录存在后保存并重启服务。")
     end
 
     if log and log ~= "" then

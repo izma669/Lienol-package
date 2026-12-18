@@ -67,8 +67,10 @@ function renderOwntoneHints(target, hints) {
 
     for (var i = 0; i < hints.length; i++) {
         var h = hints[i] || {};
-        if (inline && h.text && h.text.indexOf('数据库正常') === 0) {
-            inline.textContent = '✓ ' + h.text;
+        if (inline && h.text && (h.text.indexOf('数据库正常') === 0 || h.text.indexOf('数据库正在扫描中') === 0)) {
+            var scanning = h.text.indexOf('数据库正在扫描中') === 0;
+            inline.textContent = (scanning ? '🔄 ' : '✓ ') + h.text;
+            inline.style.color = scanning ? '#8a5a00' : '#1e6b2e';
             setTimeout(alignOwntoneDbInline, 0);
             continue;
         }
@@ -118,20 +120,6 @@ XHR.poll(5, '<%=url([[admin]], [[nas]], [[owntone]], [[status]])%>', null,
             if (!tb || !np) return;
 
             renderOwntoneHints('owntone_hints', (data && data.hints) ? data.hints : []);
-
-            var libEl = document.getElementById('owntone_library_status');
-            if (libEl) {
-                if (data && data.running) {
-                    var lib = data.library || {};
-                    if (lib.updating) {
-                        libEl.innerHTML = '<span style="color:#c80;font-weight:bold;">音乐库扫描中…</span> 已收录 ' + (lib.songs || 0) + ' 首';
-                    } else {
-                        libEl.innerHTML = '<span style="color:#888;">音乐库：已收录 ' + (lib.songs || 0) + ' 首</span>';
-                    }
-                } else {
-                    libEl.innerHTML = '';
-                }
-            }
 
             if (data && data.running) {
                 var links = "<em><b><font color=green>Music Remote Center <%:RUNNING%></font></b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<input type=button value='<%:Open Web Interface%>' onclick=window.open('http://'+window.location.hostname+':3689') /></em>";
@@ -200,7 +188,6 @@ XHR.poll(5, '<%=url([[admin]], [[nas]], [[owntone]], [[status]])%>', null,
     <p id="owntone_now_playing">
         <em></em>
     </p>
-    <p id="owntone_library_status" style="margin:6px 0;font-size:13px;color:#888;"></p>
 
     <!-- ★ 控制按钮组 -->
     <div style="margin-top: 15px; display: flex; gap: 10px; align-items: center;">
