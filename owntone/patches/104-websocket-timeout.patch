@@ -1,10 +1,14 @@
 --- a/src/websocket.c
 +++ b/src/websocket.c
-@@ -421,7 +421,7 @@
+@@ -421,7 +421,11 @@
    while(!websocket_exit)
    {
  #if LWS_LIBRARY_VERSION_MAJOR >= 3
 -    if (lws_service(websocket_context, 0))
++    /* Upstream 29.4 (lws >= 3) passes timeout 0 here in a while loop, which
++     * makes this thread busy-poll and consume a full CPU. Use a blocking
++     * timeout instead; lws_cancel_service() wakes it on events. Drop this
++     * workaround if upstream fixes the lws >= 3 branch. */
 +    if (lws_service(websocket_context, 10000))
        websocket_exit = true;
  #else
