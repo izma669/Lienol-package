@@ -79,6 +79,7 @@ define Package/owntone/install
 	$(INSTALL_BIN) ./files/owntone.init $(1)/etc/init.d/owntone
 	$(INSTALL_DIR) $(1)/usr/share/owntone
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/owntone/htdocs $(1)/usr/share/owntone
+	$(SED) 's/stream\.mp3/stream.wav/g' $(1)/usr/share/owntone/htdocs/assets/index.js
 endef
 
 $(eval $(call BuildPackage,owntone))
