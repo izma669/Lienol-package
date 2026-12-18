@@ -1,0 +1,39 @@
+--- a/src/outputs.c
++++ b/src/outputs.c
+@@ -45,7 +45,6 @@
+ extern struct output_definition output_streaming;
+ extern struct output_definition output_dummy;
+ extern struct output_definition output_fifo;
+-extern struct output_definition output_rcp;
+ #ifdef HAVE_ALSA
+ extern struct output_definition output_alsa;
+ #endif
+@@ -69,7 +68,6 @@
+     &output_streaming,
+     &output_dummy,
+     &output_fifo,
+-    &output_rcp,
+ #ifdef HAVE_ALSA
+     &output_alsa,
+ #endif
+--- a/src/outputs.h
++++ b/src/outputs.h
+@@ -57,7 +57,6 @@
+   OUTPUT_TYPE_STREAMING,
+   OUTPUT_TYPE_DUMMY,
+   OUTPUT_TYPE_FIFO,
+-  OUTPUT_TYPE_RCP,
+ #ifdef HAVE_ALSA
+   OUTPUT_TYPE_ALSA,
+ #endif
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -126,7 +126,7 @@
+ 	outputs/raop.c outputs/airplay.c $(PAIR_AP_SRC) \
+ 	outputs/airplay_events.c outputs/airplay_events.h \
+ 	outputs/streaming.c \
+-	outputs/dummy.c outputs/fifo.c outputs/rcp.c \
++	outputs/dummy.c outputs/fifo.c \
+ 	$(ALSA_SRC) $(PULSEAUDIO_SRC) $(PIPEWIRE_SRC) $(CHROMECAST_SRC) \
+ 	evrtsp/rtsp.c evrtsp/evrtsp.h evrtsp/rtsp-internal.h evrtsp/log.h \
+ 	evthr.c evthr.h \
