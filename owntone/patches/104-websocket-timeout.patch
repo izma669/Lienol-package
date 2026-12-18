@@ -1,0 +1,11 @@
+--- a/src/websocket.c
++++ b/src/websocket.c
+@@ -421,7 +421,7 @@
+   while(!websocket_exit)
+   {
+ #if LWS_LIBRARY_VERSION_MAJOR >= 3
+-    if (lws_service(websocket_context, 0))
++    if (lws_service(websocket_context, 10000))
+       websocket_exit = true;
+ #else
+     lws_service(websocket_context, 10000);
