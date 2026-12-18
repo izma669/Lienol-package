@@ -299,21 +299,6 @@ EOF
 }
 
 # ---- 音量守护：常驻进程由 owntone 服务带起 ----
-owntone_volguard_start() {
-	( sleep 8
-	  sh /usr/bin/owntone-select-fifo.sh
-	  i=0
-	  while [ $i -lt 18 ]; do
-	    sleep 5
-	    S=$(curl -s http://127.0.0.1:3689/api/player | sed -n 's/.*"state": "\([a-z]*\)".*/\1/p')
-	    [ "$S" = "play" ] && break
-	    { printf 'clear\n'; printf 'add "file:"\n'; printf 'random 1\n'; printf 'repeat 1\n'; printf 'play\n'; } | nc 127.0.0.1 6600 >/dev/null 2>&1
-	    i=$((i+1))
-	  done ) >/dev/null 2>&1 &
-	owntone_volguard_stop
-	sh /usr/bin/owntone-volguard.sh daemon >/dev/null 2>&1 &
-}
-
 owntone_volguard_stop() {
 	[ -f /var/run/owntone-volguard.pid ] && kill "$(cat /var/run/owntone-volguard.pid)" 2>/dev/null
 	rm -f /var/run/owntone-volguard.pid
@@ -371,7 +356,7 @@ $SSD -p $PID -S -b -x $BIN -- -P $PID -c /var/etc/owntone.conf
 		# 后台执行，不阻塞服务启动
 		autoplay_library &
 	fi
-	( sleep 3; sh /usr/bin/owntone-volguard.sh safe ) >/dev/null 2>&1 &
+
 }
 
 stop() {

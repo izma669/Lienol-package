@@ -2,7 +2,7 @@
 # /usr/bin/owntone-volguard.sh —— 音量守护（一个脚本三种模式，替代原来的 3 个文件）
 #
 #   owntone-volguard.sh           单次检查：命中某个守护时段就锁音量（控制器调用）
-#   owntone-volguard.sh safe      把 OwnTone + 物理声卡音量压到“安全音量”（重启后 1%）
+#   owntone-volguard.sh safe      只把 OwnTone 软件音量压到“安全音量”；物理声卡由 audiomix-volguard 统一控制（重启后 1%）
 #   owntone-volguard.sh daemon    常驻：每 5 秒检查，重启/声卡重插先压安全音量，再按时段锁定
 #
 # UCI（owntone 段）：
@@ -22,7 +22,7 @@ cfg() { uci -q get "owntone.@owntone[0].$1"; }
 nz() { v=${1#0}; [ -n "$v" ] || v=0; echo "$v"; }
 to_min() { echo $(( $(nz "${1%%:*}") * 60 + $(nz "${1##*:}") )); }
 
-# 设置 OwnTone 和/或物理声卡音量
+# 只设置 OwnTone 软件音量；物理声卡音量由 audiomix-volguard.sh 管理
 apply_vol() {
 	local vol="$1" target="$2" port
 	port=$(cfg port); [ -n "$port" ] || port=3689
@@ -31,28 +31,8 @@ apply_vol() {
 		curl -s -m 3 -X PUT "http://127.0.0.1:${port}/api/player/volume?volume=${vol}" >/dev/null 2>&1
 	fi
 
-	if [ "$target" = "both" ] || [ "$target" = "hw" ]; then
-		local card=0 ctl="" name ctrls
-		if [ -f /etc/asound.conf ]; then
-			name=$(sed -n 's/.*pcm "hw:\([^,]*\),.*/\1/p' /etc/asound.conf | head -n 1)
-			if [ -n "$name" ]; then
-				case "$name" in
-					*[!0-9]*)
-						card=$(grep -m1 -F "[${name}" /proc/asound/cards 2>/dev/null | awk '{print $1}')
-						[ -n "$card" ] || card=0
-						;;
-					*) card=$name ;;
-				esac
-			fi
-		fi
-		ctrls=$(amixer -c "$card" scontrols 2>/dev/null)
-		case "$ctrls" in
-			*"'Headphone'"*) ctl=Headphone ;;
-			*"'Master'"*)    ctl=Master ;;
-			*"'PCM'"*)       ctl=PCM ;;
-		esac
-		[ -n "$ctl" ] && amixer -c "$card" sset "$ctl" "${vol}%" unmute >/dev/null 2>&1
-	fi
+	# 物理声卡音量由 audiomix-volguard.sh 统一管理，这里不写硬件混音器。
+
 }
 
 # 单次：遍历 4 个时段，命中就锁定并退出
@@ -100,7 +80,7 @@ guard_once() {
 safe_volume() {
 	[ "$(cfg safevol_enabled)" = "0" ] && return 0
 
-	local vol port i j
+	local vol port i
 	vol=$(cfg safevol_volume); case "$vol" in ''|*[!0-9]*) vol=1 ;; esac
 	[ "$vol" -le 100 ] || vol=1
 	port=$(cfg port); [ -n "$port" ] || port=3689
@@ -118,15 +98,8 @@ safe_volume() {
 	sleep 4
 	apply_vol "$vol" softvol
 
-	j=0
-	while [ $j -lt 30 ]; do
-		if [ -s /proc/asound/cards ] && ! grep -q "no soundcards" /proc/asound/cards; then
-			apply_vol "$vol" hw
-			break
-		fi
-		sleep 1
-		j=$((j + 1))
-	done
+	# 硬件安全音量留给 audiomix-volguard，避免两个守护进程同时写 PCM。
+
 	return 0
 }
 
