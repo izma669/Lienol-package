@@ -18,7 +18,7 @@ s.anonymous = true
 s:tab("playback", translate("播放控制选项"))
 s:tab("playlist", translate("定时播放"))
 s:tab("basic", translate("基本设置"))
-s:tab("advanced", translate("高级设置"))
+s:tab("advanced", translate("输出通道"))
 s:tab("logs",     translate("日志查看"))
 
 local input_rate = s:taboption("advanced", DummyValue, "_input_rate", translate("FIFO 源流输出（路径/格式）"))
