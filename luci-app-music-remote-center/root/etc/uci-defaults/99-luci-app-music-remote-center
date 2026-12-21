@@ -2,7 +2,7 @@
 # luci-app-music-remote-center 首次启动初始化（只处理本插件自己的文件）：
 #   1) 注册 ucitrack（owntone 服务开关跟随 LuCI）
 #   2) 修正本插件脚本的可执行位（GitHub 网页上传会丢 755）
-#   3) 默认不自动启动（在 LuCI 中启用后会重新 enable）
+#   3) 默认自动启动（在 LuCI 中启用后由 on_commit 重新 enable）
 
 # 1) ucitrack
 uci -q batch <<-EOF >/dev/null
@@ -23,7 +23,7 @@ do
 	[ -f "$f" ] && chmod 755 "$f"
 done
 
-# 3) 默认不自动启动（在 LuCI 中启用后由 on_commit 重新 enable）
-[ -f /etc/init.d/owntone ] && /etc/init.d/owntone disable 2>/dev/null
+# 3) 默认自动启动（在 LuCI 中启用后由 on_commit 重新 enable）
+[ -f /etc/init.d/owntone ] && /etc/init.d/owntone enable 2>/dev/null
 
 exit 0

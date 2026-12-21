@@ -1,7 +1,7 @@
 
 config owntone
 	option port '3689'
-	option enabled '0'
+	option enabled '1'
 	option db_path '/mnt/mmcblk0p1/config/songs.db'
 	option directories '/mnt/mmcblk0p1/music'
 	option player_name 'My Music on OpenWrt'
