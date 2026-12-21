@@ -2,6 +2,7 @@
 # luci-app-music-remote-center 首次启动初始化（只处理本插件自己的文件）：
 #   1) 注册 ucitrack（owntone 服务开关跟随 LuCI）
 #   2) 修正本插件脚本的可执行位（GitHub 网页上传会丢 755）
+#   3) 让开机启动链接与 UCI enabled 保持一致（OpenWrt 安装包默认会 enable 服务）
 
 # 1) ucitrack
 uci -q batch <<-EOF >/dev/null
@@ -14,6 +15,7 @@ EOF
 rm -f /tmp/luci-indexcache
 
 # 2) 本插件脚本的可执行位
+# (OpenWrt default_postinst 会默认 enable 本服务，因此首启需按 UCI 同步)
 for f in \
 	/etc/init.d/owntone \
 	/usr/bin/owntone-volguard.sh \
@@ -23,4 +25,11 @@ do
 done
 
 
+
+# 3) 同步开机启动链接
+if [ "$(uci -q get owntone.@owntone[0].enabled)" = "1" ]; then
+	/etc/init.d/owntone enable 2>/dev/null
+else
+	/etc/init.d/owntone disable 2>/dev/null
+fi
 exit 0
