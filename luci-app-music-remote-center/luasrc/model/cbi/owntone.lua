@@ -121,7 +121,7 @@ autoplay_repeat:depends("autoplay", "1")
 enable = s:taboption("basic", Flag, "enabled", translate("开机自动启动"))
 enable.default = "0"
 enable.rmempty = false
-enable.description = translate("取消后会立即停止服务并取消开机启动；下方“服务控制”可手动启动。")
+enable.description = translate("取消后会立即停止服务并取消开机启动；下方“服务控制”可手动启动。修改后需点击「保存&应用」才会写入启动脚本。")
 
 port = s:taboption("basic", Value, "port", translate("Port"))
 port.rmempty = false

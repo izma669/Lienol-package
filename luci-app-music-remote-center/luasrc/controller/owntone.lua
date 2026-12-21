@@ -125,7 +125,7 @@ local function build_hints(e, log)
     end
 
     if not e.running then
-        add("error", "OwnTone 服务没有运行。请到「基本设置」勾选 Enabled 并保存，或重启服务；如果启动后又退出，请看「日志查看」里的提示。")
+        add("error", "OwnTone 服务没有运行。请到「基本设置」勾选「开机自动启动」并点击「保存&应用」，或在「服务控制」点击「启动服务」；如果启动后又退出，请看「日志查看」里的提示。")
         return hints
     end
 
