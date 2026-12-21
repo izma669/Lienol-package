@@ -217,85 +217,28 @@ owntone_watchdog() {
 	done
 }
 
-# 启动前确保 SOFTVOL 控件存在；不存在就按当前声卡重建 /etc/asound.conf
+# 启动前确认 SOFTVOL 控件存在；这里只读取 audiomix 生成的 /etc/asound.conf，不写配置
 ensure_softvol() {
 	local conf=/etc/asound.conf
-	local card num asound_card force=0
+	local card num
 	card=$(sed -n '/pcm\.owntone_vol/,/^}/ s/.*card \([^ 	]*\).*/\1/p' "$conf" 2>/dev/null | head -n 1)
-	asound_card="$card"
-
-	# asound 里可能残留旧卡名（如 audio/Loopback），先验证卡是否存在。
-	if [ -n "$card" ]; then
-		num=$(sed -n "s/^ *\([0-9][0-9]*\) \[$card .*/\1/p" /proc/asound/cards 2>/dev/null | head -n 1)
-		[ -z "$num" ] && card=""
-	fi
-
-	# Loopback 只有在 CamillaDSP 实际使用它时才算有效输出；否则找真实声卡。
-	if [ "$card" = "Loopback" ] && ! pidof camilladsp >/dev/null 2>&1; then
-		card=""
-	fi
 
 	if [ -z "$card" ]; then
-		card=$(sed -n 's/^ *[0-9][0-9]* \[\([^ ]*\).*/\1/p' /proc/asound/cards 2>/dev/null | grep -v '^Loopback$' | head -n 1)
-	fi
-
-	if [ -z "$card" ]; then
-		logger -t owntone "softvol: 未检测到声卡，跳过检查"
+		logger -t owntone "softvol: /etc/asound.conf 未配置 owntone_vol，跳过检查"
 		return 1
 	fi
-	[ "$card" != "$asound_card" ] && force=1
 
 	case "$card" in
 		*[!0-9]*) num=$(sed -n "s/^ *\([0-9][0-9]*\) \[$card .*/\1/p" /proc/asound/cards 2>/dev/null | head -n 1) ;;
 		*) num=$card ;;
 	esac
-	[ -z "$num" ] && num=0
-
-	if [ "$force" = "0" ] && amixer -c "$num" scontrols 2>/dev/null | grep -q "'owntone_vol'"; then
-		return 0
+	if [ -z "$num" ]; then
+		logger -t owntone "softvol: 声卡 $card 不存在，跳过检查"
+		return 1
 	fi
 
-	if [ "$force" = "1" ] || [ ! -f "$conf" ] || ! grep -q 'pcm.owntone_vol' "$conf" || ! grep -q 'name "owntone_vol"' "$conf"; then
-		[ -f "$conf" ] && cp -f "$conf" "$conf.bak-$(date +%Y%m%d-%H%M%S)"
-		cat > "$conf" <<EOF
-defaults.pcm.dmix.rate 44100
-defaults.pcm.dmix.format S16_LE
-
-pcm.!default {
-    type plug
-    slave.pcm "dmixer"
-}
-
-pcm.dmixer {
-    type dmix
-    ipc_key 1024
-    ipc_perm 0666
-    slave {
-        pcm "hw:$card,0"
-        period_time 0
-        period_size 1024
-        buffer_size 8192
-        rate 44100
-        format S16_LE
-    }
-    bindings { 0 0 1 1 }
-}
-ctl.dmixer {
-    type hw
-    card $card
-}
-
-pcm.owntone_vol {
-    type softvol
-    slave.pcm "plug:dmixer"
-    control {
-        name "owntone_vol"
-        card $card
-    }
-}
-EOF
-		chmod 644 "$conf"
-		logger -t owntone "softvol: 已按声卡 $card 重建 /etc/asound.conf"
+	if amixer -c "$num" scontrols 2>/dev/null | grep -q "'owntone_vol'"; then
+		return 0
 	fi
 
 	aplay -D owntone_vol /dev/zero -d 1 >/dev/null 2>&1
@@ -305,7 +248,7 @@ EOF
 		logger -t owntone "softvol: 控件就绪 (card=$num)"
 		return 0
 	fi
-	logger -t owntone "softvol: 重建后仍未找到 owntone_vol 控件"
+	logger -t owntone "softvol: 未找到 owntone_vol 控件"
 	return 1
 }
 
