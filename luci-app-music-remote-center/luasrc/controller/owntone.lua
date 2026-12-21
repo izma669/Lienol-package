@@ -561,10 +561,14 @@ function action_refresh_soundcard()
 
     local cards = sys.exec("cat /proc/asound/cards 2>/dev/null")
     local card_num, card_name = "0", "Headset"
-    local num, name = cards:match("(%d+) %[([^%]]+)%]")
-    if num then
-        card_num = num
-        card_name = name:gsub("%s+$", "")
+    local num, name
+    for num, name in cards:gmatch("(%d+) %[([^%]]+)%]") do
+        name = name:gsub("%s+$", "")
+        if name ~= "Loopback" then
+            card_num = num
+            card_name = name
+            break
+        end
     end
 
     local control_name = "Headphone"

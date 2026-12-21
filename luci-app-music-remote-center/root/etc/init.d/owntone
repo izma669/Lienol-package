@@ -220,19 +220,30 @@ owntone_watchdog() {
 # 启动前确保 SOFTVOL 控件存在；不存在就按当前声卡重建 /etc/asound.conf
 ensure_softvol() {
 	local conf=/etc/asound.conf
-	local card num
+	local card num asound_card force=0
 	card=$(sed -n '/pcm\.owntone_vol/,/^}/ s/.*card \([^ 	]*\).*/\1/p' "$conf" 2>/dev/null | head -n 1)
+	asound_card="$card"
+
+	# asound 里可能残留旧卡名（如 audio/Loopback），先验证卡是否存在。
+	if [ -n "$card" ]; then
+		num=$(sed -n "s/^ *\([0-9][0-9]*\) \[$card .*/\1/p" /proc/asound/cards 2>/dev/null | head -n 1)
+		[ -z "$num" ] && card=""
+	fi
+
+	# Loopback 只有在 CamillaDSP 实际使用它时才算有效输出；否则找真实声卡。
+	if [ "$card" = "Loopback" ] && ! pidof camilladsp >/dev/null 2>&1; then
+		card=""
+	fi
 
 	if [ -z "$card" ]; then
-		set -- $(sed -n 's/^ *\([0-9][0-9]*\) \[\([^ ]*\).*/\1 \2/p' /proc/asound/cards 2>/dev/null | head -n 1)
-		num=$1
-		card=$2
+		card=$(sed -n 's/^ *[0-9][0-9]* \[\([^ ]*\).*/\1/p' /proc/asound/cards 2>/dev/null | grep -v '^Loopback$' | head -n 1)
 	fi
 
 	if [ -z "$card" ]; then
 		logger -t owntone "softvol: 未检测到声卡，跳过检查"
 		return 1
 	fi
+	[ "$card" != "$asound_card" ] && force=1
 
 	case "$card" in
 		*[!0-9]*) num=$(sed -n "s/^ *\([0-9][0-9]*\) \[$card .*/\1/p" /proc/asound/cards 2>/dev/null | head -n 1) ;;
@@ -240,11 +251,11 @@ ensure_softvol() {
 	esac
 	[ -z "$num" ] && num=0
 
-	if amixer -c "$num" scontrols 2>/dev/null | grep -q "'owntone_vol'"; then
+	if [ "$force" = "0" ] && amixer -c "$num" scontrols 2>/dev/null | grep -q "'owntone_vol'"; then
 		return 0
 	fi
 
-	if [ ! -f "$conf" ] || ! grep -q 'pcm.owntone_vol' "$conf" || ! grep -q 'name "owntone_vol"' "$conf"; then
+	if [ "$force" = "1" ] || [ ! -f "$conf" ] || ! grep -q 'pcm.owntone_vol' "$conf" || ! grep -q 'name "owntone_vol"' "$conf"; then
 		[ -f "$conf" ] && cp -f "$conf" "$conf.bak-$(date +%Y%m%d-%H%M%S)"
 		cat > "$conf" <<EOF
 defaults.pcm.dmix.rate 44100
