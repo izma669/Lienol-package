@@ -20,7 +20,7 @@ elif [ "$mode" = "http" ]; then
 	else
 		color="#c00"; state="未运行"
 	fi
-	printf '<div style="line-height:1.8;">HTTP 流服务：<span style="color:%s;font-weight:bold;">%s</span>（端口 %s）<br>WAV：<code>/stream.wav</code>（转封装 WAV）</div>' "$color" "$state" "$port"
+	printf '<div style="line-height:1.8;">HTTP 流服务：<span style="color:%s;font-weight:bold;">%s</span>（端口 %s）<br>WAV：<code>/stream.wav</code>（源 PCM 流重新封装成 WAV 流）</div>' "$color" "$state" "$port"
 	printf '<div style="margin-top:6px;"><a id="owntone-http-open" href="#" target="_blank" rel="noopener" class="cbi-button cbi-button-action">打开 HTTP 流</a></div>'
 	cat <<OWNTONE_HTTP_EOF
 <script>
