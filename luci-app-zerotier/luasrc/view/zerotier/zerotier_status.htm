@@ -1,22 +1,95 @@
+<style type="text/css">
+.zt-status-card {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 14px;
+	padding: 10px 14px;
+	margin: 4px 0 12px 0;
+	border: 1px solid #d9e4f0;
+	border-radius: 4px;
+	background: #f8fbfe;
+	font-size: 13px;
+}
+.zt-badge {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 3px;
+	font-size: 12px;
+	font-weight: 600;
+}
+.zt-badge-green { background: #e6f6ec; color: #1a7f37; border: 1px solid #b7e4c7; }
+.zt-badge-red { background: #fdecec; color: #c92a2a; border: 1px solid #f5c2c7; }
+.zt-badge-blue { background: #e7f1ff; color: #0b5ed7; border: 1px solid #b6d4fe; }
+.zt-badge-gray { background: #f1f3f5; color: #495057; border: 1px solid #dee2e6; }
+.zt-meta-item { color: #555; }
+.zt-meta-item code {
+	background: #eef2f6;
+	padding: 1px 6px;
+	border-radius: 3px;
+	font-family: monospace;
+	color: #222;
+	cursor: pointer;
+}
+</style>
+
 <script type="text/javascript">//<![CDATA[
-XHR.poll(3, '<%=url([[admin]], [[vpn]], [[zerotier]], [[status]])%>', null,
+function ztCopyNodeId(el) {
+	var text = el.getAttribute('data-val') || el.textContent;
+	if (!text) return;
+	if (navigator.clipboard && navigator.clipboard.writeText) {
+		navigator.clipboard.writeText(text).then(function() {
+			var orig = el.textContent;
+			el.textContent = orig + ' (已复制)';
+			setTimeout(function() { el.textContent = orig; }, 1200);
+		});
+	} else {
+		var ta = document.createElement('textarea');
+		ta.value = text;
+		document.body.appendChild(ta);
+		ta.select();
+		try { document.execCommand('copy'); } catch (e) {}
+		document.body.removeChild(ta);
+	}
+}
+
+XHR.poll(3, '<%=url("admin", "vpn", "zerotier", "status")%>', null,
 	function(x, data) {
-		var tb = document.getElementById('zerotier_status');
-		if (data && tb) {
-			if (data.running) {
-				var links = '<em><b><font color=green>Zerotier <%:RUNNING%></font></b></em>';
-				tb.innerHTML = links;
+		var box = document.getElementById('zerotier_status');
+		if (!box || !data) return;
+		var html = '';
+		if (data.running) {
+			html += '<em><span style="color:#1a7f37"><strong>ZeroTier <%:运行中%></strong></span></em>';
+		} else {
+			html += '<em><span style="color:#c92a2a"><strong>ZeroTier <%:未运行%></strong></span></em>';
+		}
+		if (data.version) {
+			html += '<span class="zt-badge zt-badge-gray">v' + data.version + '</span>';
+		}
+		if (data.running) {
+			if (data.online) {
+				html += '<span class="zt-badge zt-badge-green">ONLINE</span>';
 			} else {
-				tb.innerHTML = '<em><b><font color=red>Zerotier <%:NOT RUNNING%></font></b></em>';
+				html += '<span class="zt-badge zt-badge-red">OFFLINE</span>';
+			}
+			if (data.node_id) {
+				html += '<span class="zt-meta-item">节点 ID: <code title="点击复制" data-val="' + data.node_id + '" onclick="ztCopyNodeId(this)">' + data.node_id + '</code></span>';
+			}
+			if (data.primary_port) {
+				var ports = '' + data.primary_port;
+				if (data.secondary_port && data.secondary_port > 0) {
+					ports += ' / ' + data.secondary_port;
+				}
+				html += '<span class="zt-meta-item">端口: <strong>' + ports + '</strong></span>';
 			}
 		}
+		box.innerHTML = html;
 	}
 );
-//]]>
-</script>
-<style>.mar-10 {margin-left: 50px; margin-right: 10px;}</style>
+//]]></script>
+
 <fieldset class="cbi-section">
-	<p id="zerotier_status">
-		<em><%:Collecting data...%></em>
-	</p>
+	<div id="zerotier_status" class="zt-status-card">
+		<em><%:正在收集数据中…%></em>
+	</div>
 </fieldset>

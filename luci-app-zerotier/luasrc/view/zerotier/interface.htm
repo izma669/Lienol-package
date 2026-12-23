@@ -1,0 +1,209 @@
+<%+header%>
+
+<style type="text/css">
+.zt-toolbar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin: 8px 0 14px 0;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.zt-badge {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 3px;
+	font-size: 12px;
+	font-weight: 600;
+}
+.zt-badge-green { background: #e6f6ec; color: #1a7f37; border: 1px solid #b7e4c7; }
+.zt-badge-red { background: #fdecec; color: #c92a2a; border: 1px solid #f5c2c7; }
+.zt-badge-yellow { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+.zt-badge-blue { background: #e7f1ff; color: #0b5ed7; border: 1px solid #b6d4fe; }
+.zt-badge-gray { background: #f1f3f5; color: #495057; border: 1px solid #dee2e6; }
+.zt-card-table {
+	width: 100%;
+	margin-bottom: 18px;
+	border-collapse: collapse;
+}
+.zt-card-table th, .zt-card-table td {
+	padding: 8px 12px;
+	border-bottom: 1px solid #e5e7eb;
+	text-align: left;
+	vertical-align: middle;
+}
+.zt-card-table th {
+	background: #f5f7fa;
+	font-weight: 600;
+}
+.zt-empty {
+	padding: 14px 16px;
+	background: #f8f9fa;
+	border: 1px solid #e5e7eb;
+	border-radius: 4px;
+	color: #666;
+	margin-bottom: 16px;
+}
+.zt-section-title {
+	margin: 18px 0 8px 0;
+	font-size: 15px;
+	font-weight: 600;
+}
+</style>
+
+<h2 name="content"><%:ZeroTier%></h2>
+<div class="cbi-map-descr"><%:ZeroTier 是一个开源、跨平台且易于使用的虚拟局域网 VPN。%></div>
+
+<div class="zt-toolbar">
+	<div id="zt_node_summary"><em><%:正在收集数据中…%></em></div>
+	<div>
+		<input type="button" class="cbi-button cbi-button-apply" value="<%:立即刷新%>" onclick="ztLoadIfaceInfo()" />
+	</div>
+</div>
+
+<div id="zt_iface_container">
+	<div class="zt-empty"><em><%:正在收集数据中…%></em></div>
+</div>
+
+<div id="zt_peers_container" style="display:none;">
+	<div class="zt-section-title"><%:对等节点 (Peers / Planet / Moon)%></div>
+	<table class="table cbi-section-table zt-card-table" id="zt_peers_table">
+		<thead>
+			<tr class="tr cbi-section-table-titles">
+				<th class="th"><%:节点地址%></th>
+				<th class="th"><%:角色%></th>
+				<th class="th"><%:版本%></th>
+				<th class="th"><%:延迟%></th>
+				<th class="th"><%:活动路径%></th>
+			</tr>
+		</thead>
+		<tbody id="zt_peers_tbody"></tbody>
+	</table>
+</div>
+
+<script type="text/javascript">//<![CDATA[
+function escHtml(s) {
+	if (s === null || s === undefined) return '-';
+	return String(s)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;');
+}
+
+function statusBadge(st) {
+	if (!st) return '';
+	var cls = 'zt-badge-gray';
+	if (st === 'OK') cls = 'zt-badge-green';
+	else if (st === 'ACCESS_DENIED' || st === 'NOT_FOUND') cls = 'zt-badge-red';
+	else if (st === 'REQUESTING_CONFIGURATION') cls = 'zt-badge-yellow';
+	return '<span class="zt-badge ' + cls + '">' + escHtml(st) + '</span>';
+}
+
+function roleBadge(role) {
+	var cls = 'zt-badge-gray';
+	if (role === 'PLANET') cls = 'zt-badge-blue';
+	else if (role === 'MOON') cls = 'zt-badge-yellow';
+	else if (role === 'LEAF') cls = 'zt-badge-green';
+	return '<span class="zt-badge ' + cls + '">' + escHtml(role) + '</span>';
+}
+
+function renderIfaceInfo(data) {
+	var summaryEl = document.getElementById('zt_node_summary');
+	var ifaceEl = document.getElementById('zt_iface_container');
+	var peersWrap = document.getElementById('zt_peers_container');
+	var peersBody = document.getElementById('zt_peers_tbody');
+
+	if (!data) return;
+
+	// Node summary
+	var sh = '';
+	if (data.running) {
+		sh += '<span class="zt-badge zt-badge-green">运行中</span> ';
+	} else {
+		sh += '<span class="zt-badge zt-badge-red">未运行</span> ';
+	}
+	if (data.version) {
+		sh += '<span class="zt-badge zt-badge-gray">v' + escHtml(data.version) + '</span> ';
+	}
+	if (data.node && data.node.address) {
+		sh += (data.node.online
+			? '<span class="zt-badge zt-badge-green">ONLINE</span> '
+			: '<span class="zt-badge zt-badge-red">OFFLINE</span> ');
+		sh += '节点 ID: <code>' + escHtml(data.node.address) + '</code>';
+		if (data.node.primaryPort) {
+			sh += ' &nbsp;|&nbsp; 端口: <strong>' + escHtml(data.node.primaryPort) + '</strong>';
+		}
+	}
+	summaryEl.innerHTML = sh;
+
+	// Interfaces table (matching ImmortalWrt interface.js layout)
+	var ifaces = data.interfaces || [];
+	if (ifaces.length === 0) {
+		ifaceEl.innerHTML = '<div class="zt-empty"><%:没有在线的接口。%></div>';
+	} else {
+		var html = '';
+		for (var i = 0; i < ifaces.length; i++) {
+			var it = ifaces[i];
+			html += '<table class="table zt-card-table">';
+			html += '<tr class="tr"><th class="th" colspan="2"><%:网络接口信息%>';
+			if (it.nwid) {
+				html += ' &mdash; <code>' + escHtml(it.nwid) + '</code>';
+				if (it.netName) html += ' (' + escHtml(it.netName) + ')';
+				if (it.status) html += ' ' + statusBadge(it.status);
+			}
+			html += '</th></tr>';
+			html += '<tr class="tr"><td class="td left" width="25%"><%:接口名称%></td><td class="td left">' + escHtml(it.name) + '</td></tr>';
+			if (it.nwid) {
+				html += '<tr class="tr"><td class="td left" width="25%"><%:网络 ID / 类型%></td><td class="td left"><code>' + escHtml(it.nwid) + '</code>' + (it.netType ? ' (' + escHtml(it.netType) + ')' : '') + '</td></tr>';
+			}
+			html += '<tr class="tr"><td class="td left" width="25%"><%:MAC 地址%></td><td class="td left"><code>' + escHtml(it.mac) + '</code></td></tr>';
+			html += '<tr class="tr"><td class="td left" width="25%"><%:IPv4 地址%></td><td class="td left"><strong>' + escHtml(it.ipv4) + '</strong></td></tr>';
+			html += '<tr class="tr"><td class="td left" width="25%"><%:IPv6 地址%></td><td class="td left">' + escHtml(it.ipv6) + '</td></tr>';
+			html += '<tr class="tr"><td class="td left" width="25%"><%:MTU%></td><td class="td left">' + escHtml(it.mtu) + '</td></tr>';
+			html += '<tr class="tr"><td class="td left" width="25%"><%:总下载%></td><td class="td left">' + escHtml(it.rxBytes) + '</td></tr>';
+			html += '<tr class="tr"><td class="td left" width="25%"><%:总上传%></td><td class="td left">' + escHtml(it.txBytes) + '</td></tr>';
+			html += '</table>';
+		}
+		ifaceEl.innerHTML = html;
+	}
+
+	// Peers table
+	var peers = data.peers || [];
+	if (data.running && peers.length > 0) {
+		var phtml = '';
+		for (var j = 0; j < peers.length; j++) {
+			var p = peers[j];
+			var lat = (p.latency !== undefined && p.latency >= 0) ? (p.latency + ' ms') : '-';
+			phtml += '<tr class="tr">';
+			phtml += '<td class="td"><code>' + escHtml(p.address) + '</code></td>';
+			phtml += '<td class="td">' + roleBadge(p.role) + '</td>';
+			phtml += '<td class="td">' + escHtml(p.version) + '</td>';
+			phtml += '<td class="td">' + escHtml(lat) + '</td>';
+			phtml += '<td class="td"><code>' + escHtml(p.path) + '</code></td>';
+			phtml += '</tr>';
+		}
+		peersBody.innerHTML = phtml;
+		peersWrap.style.display = '';
+	} else {
+		peersWrap.style.display = 'none';
+	}
+}
+
+function ztLoadIfaceInfo() {
+	XHR.get('<%=url("admin", "vpn", "zerotier", "iface_info")%>', null,
+		function(x, data) {
+			renderIfaceInfo(data);
+		}
+	);
+}
+
+ztLoadIfaceInfo();
+XHR.poll(5, '<%=url("admin", "vpn", "zerotier", "iface_info")%>', null,
+	function(x, data) {
+		renderIfaceInfo(data);
+	}
+);
+//]]></script>
+
+<%+footer%>
