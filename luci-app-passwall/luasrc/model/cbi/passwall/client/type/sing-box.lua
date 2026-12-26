@@ -570,7 +570,7 @@ o.default = "0"
 o:depends({ [option_name("grpc_health_check")] = true })
 
 -- [[ Mux ]]--
-o = s:option(Flag, option_name("mux"), translate("Mux"))
+o = s:option(Flag, option_name("mux"), "多路复用 (Mux)", "启用多路复用（复用已建立的代理隧道减少重复握手延迟）")
 o.rmempty = false
 o:depends({ [option_name("protocol")] = "vmess" })
 o:depends({ [option_name("protocol")] = "vless", [option_name("flow")] = "" })

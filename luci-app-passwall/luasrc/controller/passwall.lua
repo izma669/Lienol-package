@@ -173,6 +173,106 @@ function get_now_use_node()
 	luci.http.write_json(e)
 end
 
+local function format_xray_log_cn(raw)
+	local now = os.time()
+	local utc_t = os.date("!*t", now)
+	local tz_offset = os.difftime(now, os.time(utc_t))
+
+	local shift = 0
+	if tz_offset ~= 0 then
+		local last_ts = nil
+		for y, mo, d, h, mi, se in raw:gmatch("(%d%d%d%d)/(%d%d)/(%d%d) (%d%d):(%d%d):(%d%d) ") do
+			local ts = os.time({
+				year = tonumber(y), month = tonumber(mo), day = tonumber(d),
+				hour = tonumber(h), min = tonumber(mi), sec = tonumber(se)
+			})
+			if ts then last_ts = ts end
+		end
+		if last_ts and math.abs(now - (last_ts + tz_offset)) < math.abs(now - last_ts) then
+			shift = tz_offset
+		end
+	end
+
+	local function esc(str)
+		return (str:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+	end
+
+	local function to_local_time(y, mo, d, h, mi, se)
+		local ts = os.time({
+			year = tonumber(y), month = tonumber(mo), day = tonumber(d),
+			hour = tonumber(h), min = tonumber(mi), sec = tonumber(se)
+		})
+		if ts then
+			return os.date("%Y/%m/%d %H:%M:%S", ts + shift)
+		end
+		return string.format("%s/%s/%s %s:%s:%s", y, mo, d, h, mi, se)
+	end
+
+	local function translate_tag(tag)
+		if tag == "tcp_redir" then return "TCP透明代理" end
+		if tag == "udp_redir" then return "UDP透明代理" end
+		if tag == "tproxy" then return "TPROXY透明代理" end
+		if tag == "direct" then return '<span style="color:#2e7d32;font-weight:bold;">直连</span>' end
+		if tag == "blackhole" then return '<span style="color:#d32f2f;font-weight:bold;">拦截</span>' end
+		tag = tag:gsub("^blc%-[%w_%-]+:", "负载均衡节点: ")
+		tag = tag:gsub("^socks%-in", "SOCKS入站")
+		return tag
+	end
+
+	local out = {}
+	for line in (raw .. "\n"):gmatch("(.-)\r?\n") do
+		if line ~= "" then
+			local l = esc(line)
+			l = l:gsub("^(%d%d%d%d)/(%d%d)/(%d%d) (%d%d):(%d%d):(%d%d) ", function(y, mo, d, h, mi, se)
+				return '<span style="color:#888;">' .. to_local_time(y, mo, d, h, mi, se) .. '</span> '
+			end)
+
+			if l:match("^Xray ([%d%.]+)") then
+				local ver = l:match("^Xray ([%d%.]+)")
+				l = '<strong style="color:#0066cc;">Xray 代理内核 v' .. ver .. '（OpenWrt）</strong>'
+			elseif l:match("^A unified platform for anti%-censorship") then
+				l = '<span style="color:#2e7d32;">代理内核已启动</span>'
+			elseif l:find(" accepted ") or l:find(" rejected ") then
+				l = l:gsub(" from ([^ ]+) accepted ([a-z]+):([^ ]+) %[(.-) %-&gt; (.-)%]", function(src, pr, dst, tin, tout)
+					return ' 来源 <strong>' .. src .. '</strong> <span style="color:#2e7d32;font-weight:bold;">放行</span> ' ..
+						pr:upper() .. ' <span style="color:#005a9e;">' .. dst .. '</span> [' ..
+						translate_tag(tin) .. ' → ' .. translate_tag(tout) .. ']'
+				end)
+				l = l:gsub(" from ([^ ]+) accepted ([a-z]+):([^ ]+)", function(src, pr, dst)
+					return ' 来源 <strong>' .. src .. '</strong> <span style="color:#2e7d32;font-weight:bold;">放行</span> ' ..
+						pr:upper() .. ' <span style="color:#005a9e;">' .. dst .. '</span>'
+				end)
+				l = l:gsub(" from ([^ ]+) rejected ", ' 来源 <strong>%1</strong> <span style="color:#d32f2f;font-weight:bold;">拒绝</span> ')
+			end
+
+			l = l:gsub("%[Info%]", '<span style="color:#0077cc;font-weight:bold;">[信息]</span>')
+			l = l:gsub("%[Warning%]", '<span style="color:#d97706;font-weight:bold;">[警告]</span>')
+			l = l:gsub("%[Error%]", '<span style="color:#d32f2f;font-weight:bold;">[错误]</span>')
+			l = l:gsub("%[Debug%]", '<span style="color:#888;">[调试]</span>')
+
+			l = l:gsub("infra/conf/serial: Reading config: &amp;%{Name:(.-) Format:(.-)%}", "加载配置：%1（格式：%2）")
+			l = l:gsub("common/errors: This feature WebSocket transport %(with ALPN http/1%.1, etc%.%) is deprecated and being migrated to XHTTP H2 &amp; H3%. Please update your config%(s%) according to release note and documentation before removal%.", "提示：WebSocket 传输方式在新版 Xray 中已标记为过时（不影响当前正常使用）")
+			l = l:gsub('common/errors: This feature "host" in "headers" is deprecated and being migrated to independent "host"%. Please update your config%(s%) according to release note and documentation before removal%.', "提示：WebSocket headers 中的 host 写法已标记为过时（PassWall 自动生成，不影响当前正常使用）")
+			l = l:gsub("failed to handler mux client connection", "多路复用连接处理失败")
+			l = l:gsub("failed to process outbound traffic", "出站流量处理失败")
+			l = l:gsub("failed to read response header", "读取远端响应头失败")
+			l = l:gsub("failed to dial to", "连接远端失败")
+			l = l:gsub("connection reset by peer", "连接被远端重置")
+			l = l:gsub("i/o timeout", "读写超时")
+			l = l:gsub("context deadline exceeded", "连接超时")
+			l = l:gsub("broken pipe", "连接中断")
+			l = l:gsub("unexpected EOF", "连接意外断开 (EOF)")
+			l = l:gsub("use of closed network connection", "网络连接已关闭")
+
+			out[#out + 1] = l
+		end
+	end
+
+	return '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>PassWall 运行日志</title>' ..
+		'<style>body{font-family:Consolas,"Microsoft YaHei",monospace;font-size:13px;line-height:1.75;color:#222;background:#fafafa;padding:12px 16px;margin:0;} .log-line{border-bottom:1px dashed #ececec;padding:2px 0;word-break:break-all;}</style>' ..
+		'</head><body><div class="log-line">' .. table.concat(out, '</div><div class="log-line">') .. '</div></body></html>'
+end
+
 function get_redir_log()
 	local name = luci.http.formvalue("name")
 	local proto = luci.http.formvalue("proto")
@@ -183,9 +283,10 @@ function get_redir_log()
 	end
 	if nixio.fs.access(path .. "/" .. proto .. ".log") then
 		local content = luci.sys.exec("cat ".. path .. "/" .. proto .. ".log")
-		content = content:gsub("\n", "<br />")
-		luci.http.write(content)
+		luci.http.prepare_content("text/html; charset=utf-8")
+		luci.http.write(format_xray_log_cn(content))
 	else
+		luci.http.prepare_content("text/html; charset=utf-8")
 		luci.http.write(string.format("<script>alert('%s');window.close();</script>", i18n.translate("Not enabled log")))
 	end
 end
@@ -195,9 +296,10 @@ function get_socks_log()
 	local path = "/tmp/etc/passwall/SOCKS_" .. name .. ".log"
 	if nixio.fs.access(path) then
 		local content = luci.sys.exec("cat ".. path)
-		content = content:gsub("\n", "<br />")
-		luci.http.write(content)
+		luci.http.prepare_content("text/html; charset=utf-8")
+		luci.http.write(format_xray_log_cn(content))
 	else
+		luci.http.prepare_content("text/html; charset=utf-8")
 		luci.http.write(string.format("<script>alert('%s');window.close();</script>", i18n.translate("Not enabled log")))
 	end
 end

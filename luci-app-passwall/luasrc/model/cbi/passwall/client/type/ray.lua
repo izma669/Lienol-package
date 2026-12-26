@@ -675,7 +675,7 @@ o = s:option(Value, option_name("download_cMaxLifetimeMs"), string.format('<a st
 o:depends({ [option_name("xhttp_download_xmux")] = true })
 
 -- [[ Mux.Cool ]]--
-o = s:option(Flag, option_name("mux"), "Mux", translate("Enable Mux.Cool"))
+o = s:option(Flag, option_name("mux"), "多路复用 (Mux)", "启用多路复用（复用已建立的代理隧道以减少重复握手延迟；不适用于 XTLS-Vision）")
 o:depends({ [option_name("protocol")] = "vmess" })
 o:depends({ [option_name("protocol")] = "vless", [option_name("flow")] = "" })
 o:depends({ [option_name("protocol")] = "http" })
@@ -688,7 +688,7 @@ o.default = 8
 o:depends({ [option_name("mux")] = true })
 
 -- [[ XUDP Mux ]]--
-o = s:option(Flag, option_name("xmux"), "XUDP Mux")
+o = s:option(Flag, option_name("xmux"), "XUDP 多路复用", "启用 XUDP 多路复用")
 o.default = 1
 o:depends({ [option_name("protocol")] = "vless", [option_name("flow")] = "xtls-rprx-vision" })
 
