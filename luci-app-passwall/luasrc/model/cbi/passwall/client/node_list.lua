@@ -141,6 +141,14 @@ o.cfgvalue = function(t, n)
 	return str
 end
 
+---- Connections
+o = s:option(DummyValue, "_conns", "连接数")
+o.width = "8%"
+o.rawhtml = true
+o.cfgvalue = function(t, n)
+	return string.format('<span class="node_conns" cbiid="%s" style="color:#999;">-</span>', n)
+end
+
 ---- Ping
 o = s:option(DummyValue, "ping", "Ping")
 o.width = "8%"

@@ -102,6 +102,72 @@ table td, .table .td {
 		window.location.href = '<%=api.url("copy_node")%>' + "?section=" + cbi_id;
 	}
 
+	function copy_export_textarea() {
+		var ta = document.getElementById("export_url_text");
+		var st = document.getElementById("export_url_status");
+		if (!ta) return;
+		ta.focus();
+		ta.select();
+		try {
+			var ok = document.execCommand("copy");
+			if (st) st.innerHTML = ok ? '<span style="color:#2e7d32;">已复制到剪贴板</span>' : '<span style="color:#d97706;">请按 Ctrl+C 手动复制</span>';
+		} catch (e) {
+			if (st) st.innerHTML = '<span style="color:#d97706;">请按 Ctrl+C 手动复制</span>';
+		}
+	}
+
+	function close_export_url_div() {
+		var d = document.getElementById("export_url_div");
+		if (d) d.style.display = "none";
+	}
+
+	function export_node_url(cbi_id) {
+		XHR.get('<%=api.url("export_node_url")%>', { id: cbi_id }, function(x, res) {
+			if (x && x.status == 200 && res && res.code === 0 && res.url) {
+				document.getElementById("export_url_name").innerText = res.name || cbi_id;
+				document.getElementById("export_url_text").value = res.url;
+				document.getElementById("export_url_div").style.display = "block";
+				copy_export_textarea();
+			} else {
+				alert((res && res.msg) ? res.msg : "导出 URL 失败");
+			}
+		});
+	}
+
+	function render_node_conns(data) {
+		if (!data) return;
+		var spans = document.getElementsByClassName("node_conns");
+		for (var i = 0; i < spans.length; i++) {
+			var sp = spans[i];
+			var id = sp.getAttribute("cbiid");
+			var info = data[id];
+			if (!info) continue;
+			var act = info.active || 0;
+			var tot = info.total || 0;
+			var html = '';
+			if (info.is_group) {
+				var c = act > 0 ? '#0077cc' : '#999';
+				html = '<span style="font-weight:bold;color:' + c + ';">' + act + '</span>';
+				if (tot > 0) html += '<span style="color:#888;font-size:11px;margin-left:3px;">(' + tot + ')</span>';
+				sp.title = '当前接入连接: ' + act + ' | 子节点活跃隧道: ' + (info.sub_active || 0) + ' | 日志累计请求: ' + tot;
+			} else {
+				var c = act > 0 ? '#1a8f3c' : '#999';
+				html = '<span style="font-weight:bold;color:' + c + ';">' + act + '</span>';
+				if (tot > 0) html += '<span style="color:#888;font-size:11px;margin-left:3px;">(' + tot + ')</span>';
+				sp.title = '当前活跃连接: ' + act + ' | 日志累计请求: ' + tot;
+			}
+			sp.innerHTML = html;
+		}
+	}
+
+	function start_node_conns_poll() {
+		XHR.poll(5, '<%=api.url("get_node_conns")%>', null, function(x, data) {
+			if (x && x.status == 200 && data) {
+				render_node_conns(data);
+			}
+		});
+	}
+
 	var section = "";
 	function open_set_node_div(cbi_id) {
 		section = cbi_id;
@@ -391,8 +457,8 @@ table td, .table .td {
 			new_div += '<input class="btn cbi-button" type="button" value="<%:To Top%>" onclick="_cbi_row_top(\'' + id + '\')"/>&nbsp;&nbsp;';
 			//添加"应用"按钮
 			new_div += '<input class="btn cbi-button cbi-button-apply" type="button" value="<%:Use%>" id="apply_' + id + '" onclick="open_set_node_div(\'' + id + '\')"/>&nbsp;&nbsp;';
-			//添加"复制"按钮
-			new_div += '<input class="btn cbi-button cbi-button-add" type="button" value="<%:Copy%>" onclick="copy_node(\'' + id + '\')"/>&nbsp;&nbsp;';
+			//添加"导出 URL"按钮
+			new_div += '<input class="btn cbi-button cbi-button-add" type="button" value="导出 URL" onclick="export_node_url(\'' + id + '\')"/>&nbsp;&nbsp;';
 			td.innerHTML = new_div + td.innerHTML;
 
 			var obj = {};
@@ -430,6 +496,8 @@ table td, .table .td {
 		document.getElementById("div_node_count").innerHTML = "<div style='margin-top:5px'>" + str + "</div>";
 	}
 
+	start_node_conns_poll();
+
 	//]]>
 </script>
 
@@ -440,6 +508,14 @@ table td, .table .td {
 			<input class="btn cbi-button cbi-button-edit" type="button" onclick="set_node('tcp')" value="TCP" />
 			<input class="btn cbi-button cbi-button-edit" type="button" onclick="set_node('udp')" value="UDP" />
 			<input class="btn cbi-button cbi-button-remove" type="button" onclick="close_set_node_div()" value="<%:Close%>" />
+		</div>
+	</div>
+	<div id="export_url_div" style="display:none;width:42rem;max-width:92vw;position:fixed;top:24%;z-index:100;background:#fff;padding:18px 20px;box-shadow:0 4px 20px rgba(0,0,0,0.28);border-radius:6px;text-align:left;">
+		<div style="font-weight:bold;font-size:14px;margin-bottom:8px;">导出节点 URL：<span id="export_url_name" style="color:#0077cc;"></span> <span id="export_url_status" style="font-weight:normal;font-size:12px;margin-left:8px;"></span></div>
+		<textarea id="export_url_text" readonly="readonly" rows="4" style="width:100%;box-sizing:border-box;font-family:Consolas,monospace;font-size:12px;padding:8px;word-break:break-all;border:1px solid #ccc;border-radius:4px;"></textarea>
+		<div style="text-align:right;margin-top:10px;">
+			<input class="btn cbi-button cbi-button-apply" type="button" onclick="copy_export_textarea()" value="复制" />
+			<input class="btn cbi-button cbi-button-remove" type="button" onclick="close_export_url_div()" value="<%:Close%>" />
 		</div>
 	</div>
 </div>

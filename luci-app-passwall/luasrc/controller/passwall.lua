@@ -73,6 +73,8 @@ function index()
 	entry({"admin", "vpn", appname, "urltest_node"}, call("urltest_node")).leaf = true
 	entry({"admin", "vpn", appname, "set_node"}, call("set_node")).leaf = true
 	entry({"admin", "vpn", appname, "copy_node"}, call("copy_node")).leaf = true
+	entry({"admin", "vpn", appname, "get_node_conns"}, call("get_node_conns")).leaf = true
+	entry({"admin", "vpn", appname, "export_node_url"}, call("export_node_url")).leaf = true
 	entry({"admin", "vpn", appname, "clear_all_nodes"}, call("clear_all_nodes")).leaf = true
 	entry({"admin", "vpn", appname, "delete_select_nodes"}, call("delete_select_nodes")).leaf = true
 	entry({"admin", "vpn", appname, "update_rules"}, call("update_rules")).leaf = true
@@ -156,6 +158,380 @@ function socks_autoswitch_remove_node()
 		uci:commit(appname)
 	end
 	luci.http.redirect(api.url("socks_config", id))
+end
+
+local function url_encode(str)
+	if not str then return "" end
+	str = tostring(str)
+	return (str:gsub("([^%w%-_%.~])", function(c)
+		return string.format("%%%02X", string.byte(c))
+	end))
+end
+
+local function fmt_host(addr)
+	if not addr then return "" end
+	if addr:find(":") and not addr:match("^%[.*%]$") then
+		return "[" .. addr .. "]"
+	end
+	return addr
+end
+
+local function build_node_share_url(s)
+	if not s then return nil, "节点不存在" end
+	local proto = (s.protocol or ""):lower()
+	local ntype = s.type or ""
+	local addr = s.address or ""
+	local port = s.port or ""
+	local remarks = s.remarks or s[".name"] or ""
+
+	if proto == "_balancing" then
+		local list = s.balancing_node
+		if type(list) == "string" then list = { list } end
+		if type(list) ~= "table" or #list == 0 then
+			return nil, "该负载均衡节点未配置子节点"
+		end
+		local urls = {}
+		for _, cid in ipairs(list) do
+			local cs = uci:get_all(appname, cid)
+			local u = build_node_share_url(cs)
+			if u and u ~= "" then urls[#urls + 1] = u end
+		end
+		if #urls == 0 then return nil, "子节点无可导出链接" end
+		return table.concat(urls, "\n")
+	end
+
+	if proto == "_shunt" or addr == "" or port == "" then
+		return nil, "该节点类型为分流/聚合节点或缺少地址端口，无法导出单个 URL"
+	end
+
+	local function add_param(tbl, k, v)
+		if v and tostring(v) ~= "" then
+			tbl[#tbl + 1] = k .. "=" .. url_encode(v)
+		end
+	end
+
+	if proto == "vless" then
+		local uuid = s.uuid or ""
+		local params = {}
+		add_param(params, "encryption", s.encryption or "none")
+		if s.flow and s.flow ~= "" then add_param(params, "flow", s.flow) end
+
+		local security = "none"
+		if s.reality == "1" then
+			security = "reality"
+		elseif s.tls == "1" then
+			security = "tls"
+		end
+		add_param(params, "security", security)
+
+		if security == "tls" or security == "reality" then
+			add_param(params, "sni", s.tls_serverName)
+			if s.alpn and s.alpn ~= "" and s.alpn ~= "default" then add_param(params, "alpn", s.alpn) end
+			if s.utls == "1" and s.fingerprint and s.fingerprint ~= "" then add_param(params, "fp", s.fingerprint) end
+			if security == "tls" and s.tls_allowInsecure == "1" then add_param(params, "allowInsecure", "1") end
+			if security == "reality" then
+				add_param(params, "pbk", s.reality_publicKey)
+				add_param(params, "sid", s.reality_shortId)
+				add_param(params, "spx", s.reality_spiderX)
+			end
+		end
+
+		local tr = s.transport or "tcp"
+		if tr == "raw" then tr = "tcp" end
+		add_param(params, "type", tr)
+		if tr == "ws" then
+			add_param(params, "host", s.ws_host)
+			add_param(params, "path", s.ws_path or "/")
+		elseif tr == "httpupgrade" then
+			add_param(params, "host", s.httpupgrade_host)
+			add_param(params, "path", s.httpupgrade_path or "/")
+		elseif tr == "xhttp" or tr == "splithttp" then
+			add_param(params, "host", s.xhttp_host or s.splithttp_host)
+			add_param(params, "path", s.xhttp_path or s.splithttp_path or "/")
+			add_param(params, "mode", s.xhttp_mode)
+		elseif tr == "grpc" then
+			add_param(params, "serviceName", s.grpc_serviceName)
+			if s.grpc_mode and s.grpc_mode ~= "" then add_param(params, "mode", s.grpc_mode) end
+		elseif tr == "h2" then
+			add_param(params, "host", s.h2_host)
+			add_param(params, "path", s.h2_path or "/")
+		elseif tr == "kcp" then
+			add_param(params, "headerType", s.mkcp_guise)
+			add_param(params, "seed", s.mkcp_seed)
+		elseif tr == "tcp" and s.tcp_guise == "http" then
+			add_param(params, "headerType", "http")
+			add_param(params, "host", s.tcp_guise_http_host)
+			add_param(params, "path", s.tcp_guise_http_path)
+		end
+
+		return string.format("vless://%s@%s:%s?%s#%s",
+			url_encode(uuid), fmt_host(addr), port, table.concat(params, "&"), url_encode(remarks))
+
+	elseif proto == "vmess" then
+		local tr = s.transport or "tcp"
+		if tr == "raw" then tr = "tcp" end
+		local host, path, gtype = "", "", "none"
+		if tr == "ws" then
+			host = s.ws_host or ""
+			path = s.ws_path or "/"
+		elseif tr == "h2" then
+			host = s.h2_host or ""
+			path = s.h2_path or "/"
+		elseif tr == "grpc" then
+			path = s.grpc_serviceName or ""
+			gtype = s.grpc_mode or "gun"
+		elseif tr == "httpupgrade" then
+			host = s.httpupgrade_host or ""
+			path = s.httpupgrade_path or "/"
+		elseif tr == "tcp" and s.tcp_guise == "http" then
+			gtype = "http"
+			host = s.tcp_guise_http_host or ""
+			path = s.tcp_guise_http_path or "/"
+		end
+		local obj = {
+			v = "2",
+			ps = remarks,
+			add = addr,
+			port = tostring(port),
+			id = s.uuid or "",
+			aid = tostring(s.alter_id or 0),
+			scy = s.security or "auto",
+			net = tr,
+			type = gtype,
+			host = host,
+			path = path,
+			tls = (s.tls == "1") and "tls" or "",
+			sni = s.tls_serverName or "",
+			alpn = (s.alpn and s.alpn ~= "default") and s.alpn or "",
+			fp = (s.utls == "1") and (s.fingerprint or "") or ""
+		}
+		local json = require "luci.jsonc"
+		return "vmess://" .. nixio.bin.b64encode(json.stringify(obj))
+
+	elseif proto == "trojan" or ntype == "Trojan-Plus" then
+		local params = {}
+		local security = (s.reality == "1") and "reality" or ((s.tls == "0") and "none" or "tls")
+		add_param(params, "security", security)
+		add_param(params, "sni", s.tls_serverName)
+		if s.tls_allowInsecure == "1" then add_param(params, "allowInsecure", "1") end
+		local tr = s.transport or "tcp"
+		if tr == "raw" then tr = "tcp" end
+		add_param(params, "type", tr)
+		if tr == "ws" then
+			add_param(params, "host", s.ws_host)
+			add_param(params, "path", s.ws_path or "/")
+		elseif tr == "grpc" then
+			add_param(params, "serviceName", s.grpc_serviceName)
+		end
+		return string.format("trojan://%s@%s:%s?%s#%s",
+			url_encode(s.password or ""), fmt_host(addr), port, table.concat(params, "&"), url_encode(remarks))
+
+	elseif proto == "shadowsocks" or ntype == "SS" or ntype == "SS-Rust" then
+		local method = s.method or s.ss_method or ""
+		local pwd = s.password or ""
+		local userinfo = nixio.bin.b64encode(method .. ":" .. pwd)
+		return string.format("ss://%s@%s:%s#%s", userinfo, fmt_host(addr), port, url_encode(remarks))
+
+	elseif proto == "hysteria2" or ntype == "Hysteria2" then
+		local pwd = s.hysteria2_auth_password or s.password or ""
+		local params = {}
+		add_param(params, "sni", s.tls_serverName)
+		if s.tls_allowInsecure == "1" then add_param(params, "insecure", "1") end
+		if s.hysteria2_obfs_type and s.hysteria2_obfs_type ~= "" then
+			add_param(params, "obfs", s.hysteria2_obfs_type)
+			add_param(params, "obfs-password", s.hysteria2_obfs_password)
+		elseif s.hysteria2_obfs and s.hysteria2_obfs ~= "" then
+			add_param(params, "obfs", "salamander")
+			add_param(params, "obfs-password", s.hysteria2_obfs)
+		end
+		local q = (#params > 0) and ("?" .. table.concat(params, "&")) or ""
+		return string.format("hysteria2://%s@%s:%s%s#%s",
+			url_encode(pwd), fmt_host(addr), port, q, url_encode(remarks))
+
+	elseif proto == "tuic" then
+		local params = {}
+		add_param(params, "sni", s.tls_serverName)
+		add_param(params, "congestion_control", s.tuic_congestion_control)
+		if s.tls_allowInsecure == "1" then add_param(params, "allow_insecure", "1") end
+		local q = (#params > 0) and ("?" .. table.concat(params, "&")) or ""
+		return string.format("tuic://%s:%s@%s:%s%s#%s",
+			url_encode(s.uuid or ""), url_encode(s.password or ""), fmt_host(addr), port, q, url_encode(remarks))
+
+	elseif proto == "socks" or proto == "http" then
+		local auth = ""
+		if s.username and s.username ~= "" then
+			auth = url_encode(s.username) .. ":" .. url_encode(s.password or "") .. "@"
+		end
+		return string.format("%s://%s%s:%s#%s", proto, auth, fmt_host(addr), port, url_encode(remarks))
+	end
+
+	return nil, "暂不支持导出此协议类型: " .. tostring(ntype) .. " / " .. tostring(proto)
+end
+
+function export_node_url()
+	local id = luci.http.formvalue("id")
+	if not id or id == "" then
+		http_write_json({ code = 1, msg = "缺少节点 ID" })
+		return
+	end
+	local s = uci:get_all(appname, id)
+	local url, err = build_node_share_url(s)
+	if url then
+		http_write_json({ code = 0, name = (s and s.remarks) or id, url = url })
+	else
+		http_write_json({ code = 1, msg = err or "导出失败" })
+	end
+end
+
+function get_node_conns()
+	local remote_estab = {}
+	local local_estab = {}
+
+	local function norm_addr_port(ap)
+		if not ap then return nil, nil end
+		ap = ap:gsub("^::ffff:", "")
+		local ip, port = ap:match("^%[?([^%]]+)%]?:(%d+)$")
+		return ip, port
+	end
+
+	local ns = luci.sys.exec("netstat -tn 2>/dev/null") or ""
+	for line in ns:gmatch("[^\r\n]+") do
+		if line:find("ESTABLISHED", 1, true) then
+			local cols = {}
+			for tok in line:gmatch("%S+") do cols[#cols + 1] = tok end
+			if #cols >= 6 then
+				local _, lport = norm_addr_port(cols[4])
+				local rip, rport = norm_addr_port(cols[5])
+				if lport then
+					local_estab[lport] = (local_estab[lport] or 0) + 1
+				end
+				if rip and rport then
+					local k = rip .. ":" .. rport
+					remote_estab[k] = (remote_estab[k] or 0) + 1
+				end
+			end
+		end
+	end
+
+	local log_counts = {}
+	local log_total_all = 0
+	local logf = io.open("/tmp/etc/passwall/acl/default/TCP.log", "r")
+	if logf then
+		local sz = logf:seek("end") or 0
+		if sz > 524288 then
+			logf:seek("set", sz - 524288)
+			logf:read("*l")
+		else
+			logf:seek("set", 0)
+		end
+		for line in logf:lines() do
+			if line:find(" accepted ", 1, true) then
+				log_total_all = log_total_all + 1
+				local nid = line:match("%-> blc%-([%w_%-]+):")
+				if not nid then
+					nid = line:match("%-> ([%w_%-]+)%]")
+				end
+				if nid and nid ~= "direct" and nid ~= "blackhole" then
+					log_counts[nid] = (log_counts[nid] or 0) + 1
+				end
+			end
+		end
+		logf:close()
+	end
+
+	local redir_port = "1041"
+	local cfgf = io.open("/tmp/etc/passwall/acl/default/TCP_UDP_SOCKS.json", "r")
+	if cfgf then
+		local txt = cfgf:read("*a") or ""
+		cfgf:close()
+		local p = txt:match('"tag"%s*:%s*"tcp_redir".-"port"%s*:%s*(%d+)') or txt:match('"port"%s*:%s*(%d+).-"tag"%s*:%s*"tcp_redir"')
+		if p then redir_port = p end
+	end
+
+	local dns_cache = {}
+	local function resolve_ips(addr)
+		if not addr or addr == "" then return {} end
+		if addr:match("^%d+%.%d+%.%d+%.%d+$") or addr:find(":") then
+			return { addr }
+		end
+		if dns_cache[addr] then return dns_cache[addr] end
+		local ips = {}
+		local seen = {}
+		local ok, res = pcall(nixio.getaddrinfo, addr)
+		if ok and type(res) == "table" then
+			for _, item in ipairs(res) do
+				if item.address and not seen[item.address] then
+					seen[item.address] = true
+					ips[#ips + 1] = item.address
+				end
+			end
+		end
+		dns_cache[addr] = ips
+		return ips
+	end
+
+	local nodes = {}
+	uci:foreach(appname, "nodes", function(s)
+		nodes[s[".name"]] = s
+	end)
+
+	local cur_tcp = uci:get(appname, "@global[0]", "tcp_node") or ""
+	local result = {}
+
+	for id, s in pairs(nodes) do
+		local proto = s.protocol or ""
+		if proto ~= "_balancing" and proto ~= "_shunt" then
+			local active = 0
+			local addr = s.address or ""
+			local port = s.port and tostring(s.port) or ""
+			if addr ~= "" and port ~= "" then
+				for _, ip in ipairs(resolve_ips(addr)) do
+					active = active + (remote_estab[ip .. ":" .. port] or 0)
+				end
+			end
+			result[id] = {
+				active = active,
+				total = log_counts[id] or 0,
+				is_group = false
+			}
+		end
+	end
+
+	for id, s in pairs(nodes) do
+		local proto = s.protocol or ""
+		if proto == "_balancing" or proto == "_shunt" then
+			local sub_active = 0
+			local sub_total = 0
+			if proto == "_balancing" then
+				local list = s.balancing_node
+				if type(list) == "string" then list = { list } end
+				if type(list) == "table" then
+					for _, cid in ipairs(list) do
+						if result[cid] then
+							sub_active = sub_active + (result[cid].active or 0)
+							sub_total = sub_total + (result[cid].total or 0)
+						end
+					end
+				end
+			else
+				for cid, info in pairs(result) do
+					if not info.is_group then
+						sub_active = sub_active + (info.active or 0)
+						sub_total = sub_total + (info.total or 0)
+					end
+				end
+			end
+			local client_conns = (cur_tcp == id) and (local_estab[redir_port] or 0) or 0
+			result[id] = {
+				active = (cur_tcp == id) and client_conns or sub_active,
+				sub_active = sub_active,
+				total = (sub_total > 0) and sub_total or ((cur_tcp == id) and log_total_all or 0),
+				is_group = true
+			}
+		end
+	end
+
+	http_write_json(result)
 end
 
 function get_now_use_node()

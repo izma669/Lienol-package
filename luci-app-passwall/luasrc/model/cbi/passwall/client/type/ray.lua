@@ -101,10 +101,13 @@ for k, v in pairs(nodes_table) do o:value(v.id, v.remark) end
 
 local o = s:option(ListValue, option_name("balancingStrategy"), translate("Balancing Strategy"))
 o:depends({ [option_name("protocol")] = "_balancing" })
-o:value("random")
-o:value("roundRobin")
-o:value("leastPing")
+o:value("random", "随机选择 (random)")
+o:value("roundRobin", "依次轮询 (roundRobin)")
+o:value("leastPing", "最低延迟 (leastPing)")
 o.default = "leastPing"
+o.description = "<strong>随机选择 (random)</strong>：每次新建连接时从可用节点中随机选一个，适合多节点均摊流量。<br />" ..
+	"<strong>依次轮询 (roundRobin)</strong>：按节点列表顺序轮流分配连接，各节点负载最均衡（适合并发多、节点质量相近时）。<br />" ..
+	"<strong>最低延迟 (leastPing)</strong>：按下方「探测间隔」定时测速，自动优先走延迟最低的可用节点，故障时可切换至后备节点（日常最推荐）。"
 
 -- Fallback Node
 if api.compare_versions(xray_version, ">=", "1.8.10") then
@@ -126,8 +129,10 @@ if api.compare_versions(xray_version, ">=", "1.8.10") then
 	if is_balancer then
 		check_fallback_chain(arg[1])
 	end
+	o:value("", "关闭（不使用）")
 	for k, v in pairs(fallback_table) do o:value(v.id, v.remark) end
 	for k, v in pairs(nodes_table) do o:value(v.id, v.remark) end
+	o.description = "非必填。当上方负载均衡列表中的所有节点全部探测失败时，临时兜底转发到此节点；选「关闭」则不使用后备节点。"
 end
 
 -- 探测地址
@@ -149,7 +154,8 @@ pu.description = translate("The URL used to detect the connection status.")
 local pi = s:option(Value, option_name("probeInterval"), translate("Probe Interval"))
 pi:depends({ [option_name("balancingStrategy")] = "leastPing" })
 pi.default = "1m"
-pi.description = translate("The interval between initiating probes. Every time this time elapses, a server status check is performed on a server. The time format is numbers + units, such as '10s', '2h45m', and the supported time units are <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>, <code>m</code>, <code>h</code>, which correspond to nanoseconds, microseconds, milliseconds, seconds, minutes, and hours, respectively.")
+pi.template = appname .. "/cbi/probe_interval"
+pi.description = "发起探测的时间间隔。每经过该时间，就会对节点执行一次连通性与延迟检测（输入数字并在右侧选择「秒 / 分 / 时」）。<strong>推荐值：1~3 分</strong>（间隔过短会增加路由器探测开销，过长则故障切换变慢）。"
 
 if api.compare_versions(xray_version, ">=", "1.8.12") then
 	ucpu:depends({ [option_name("protocol")] = "_balancing" })
