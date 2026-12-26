@@ -610,12 +610,12 @@ local function format_xray_log_cn(raw)
 				l = '<span style="color:#2e7d32;">代理内核已启动</span>'
 			elseif l:find(" accepted ") or l:find(" rejected ") then
 				l = l:gsub(" from ([^ ]+) accepted ([a-z]+):([^ ]+) %[(.-) %-&gt; (.-)%]", function(src, pr, dst, tin, tout)
-					return ' 来源 <strong>' .. src .. '</strong> <span style="color:#2e7d32;font-weight:bold;">放行</span> ' ..
+					return ' 来源 <strong>' .. src .. '</strong> <span style="color:#2e7d32;font-weight:bold;">放行至目的IP</span> ' ..
 						pr:upper() .. ' <span style="color:#005a9e;">' .. dst .. '</span> [' ..
 						translate_tag(tin) .. ' → ' .. translate_tag(tout) .. ']'
 				end)
 				l = l:gsub(" from ([^ ]+) accepted ([a-z]+):([^ ]+)", function(src, pr, dst)
-					return ' 来源 <strong>' .. src .. '</strong> <span style="color:#2e7d32;font-weight:bold;">放行</span> ' ..
+					return ' 来源 <strong>' .. src .. '</strong> <span style="color:#2e7d32;font-weight:bold;">放行至目的IP</span> ' ..
 						pr:upper() .. ' <span style="color:#005a9e;">' .. dst .. '</span>'
 				end)
 				l = l:gsub(" from ([^ ]+) rejected ", ' 来源 <strong>%1</strong> <span style="color:#d32f2f;font-weight:bold;">拒绝</span> ')
