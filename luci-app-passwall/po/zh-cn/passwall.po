@@ -1570,6 +1570,15 @@ msgstr "无法移动新文件到：%s"
 msgid "An XHttpObject in JSON format, used for sharing."
 msgstr "JSON 格式的 XHttpObject，用来实现分享。"
 
+msgid "Mux"
+msgstr "多路复用 (Mux)"
+
+msgid "XUDP Mux"
+msgstr "XUDP 多路复用"
+
+msgid "Enable XUDP Mux"
+msgstr "启用 XUDP 多路复用"
+
 msgid "Enable Mux.Cool"
 msgstr "启用 Mux.Cool"
 

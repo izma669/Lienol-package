@@ -566,7 +566,7 @@ o.default = "0"
 o:depends({ [_n("grpc_health_check")] = true })
 
 -- [[ Mux ]]--
-o = s:option(Flag, _n("mux"), translate("Mux"))
+o = s:option(Flag, _n("mux"), translate("Mux"), translate("Enable Mux.Cool"))
 o.rmempty = false
 o:depends({ [_n("protocol")] = "vmess" })
 o:depends({ [_n("protocol")] = "vless", [_n("flow")] = "" })

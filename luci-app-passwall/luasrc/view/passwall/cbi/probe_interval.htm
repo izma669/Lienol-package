@@ -1,0 +1,45 @@
+<%+cbi/valueheader%>
+<%
+	local raw = self:cfgvalue(section) or self.default or "1m"
+	local num, unit = tostring(raw):match("^(%d+)%s*([a-zA-Z]+)$")
+	if not num then
+		num = tostring(raw):match("^(%d+)$") or "1"
+		unit = "m"
+	end
+	unit = unit:lower()
+	if unit ~= "s" and unit ~= "m" and unit ~= "h" and unit ~= "ms" then
+		unit = "m"
+	end
+%>
+	<input type="hidden"<%= attr("id", cbid) .. attr("name", cbid) .. attr("value", num .. unit) %> />
+	<input type="number" min="1" step="1" class="cbi-input-text" style="width:90px;vertical-align:middle;"<%= attr("id", cbid .. "_num") .. attr("value", num) %> />
+	<select class="cbi-input-select" style="width:76px;margin-left:6px;vertical-align:middle;"<%= attr("id", cbid .. "_unit") %>>
+		<option value="s"<%= (unit == "s") and ' selected="selected"' or '' %>>秒</option>
+		<option value="m"<%= (unit == "m") and ' selected="selected"' or '' %>>分</option>
+		<option value="h"<%= (unit == "h") and ' selected="selected"' or '' %>>时</option>
+		<% if unit == "ms" then %><option value="ms" selected="selected">毫秒</option><% end %>
+	</select>
+	<script type="text/javascript">//<![CDATA[
+		(function() {
+			var hid = document.getElementById('<%=cbid%>');
+			var numEl = document.getElementById('<%=cbid%>_num');
+			var unitEl = document.getElementById('<%=cbid%>_unit');
+			if (!hid || !numEl || !unitEl) return;
+			function sync(fixEmpty) {
+				var n = String(numEl.value || '').replace(/[^0-9]/g, '');
+				if ((!n || parseInt(n, 10) < 1) && fixEmpty) {
+					n = '1';
+					numEl.value = n;
+				}
+				if (n && parseInt(n, 10) >= 1) {
+					hid.value = n + unitEl.value;
+				}
+			}
+			numEl.addEventListener('input', function() { sync(false); });
+			numEl.addEventListener('change', function() { sync(true); });
+			numEl.addEventListener('blur', function() { sync(true); });
+			unitEl.addEventListener('change', function() { sync(true); });
+			sync(true);
+		})();
+	//]]></script>
+<%+cbi/valuefooter%>
