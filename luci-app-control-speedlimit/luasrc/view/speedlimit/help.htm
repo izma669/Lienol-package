@@ -278,9 +278,75 @@
 		</div>
 	</div>
 
-	<!-- 4. 兼容性与常见排查 -->
+	<!-- 4. 低性能路由器省 CPU 实用配置方案 -->
 	<div class="sl-help-card">
-		<h4><%:四、多插件兼容性与常见问题%></h4>
+		<h4><%:四、低性能路由器省 CPU 实用配置方案（两档推荐）%></h4>
+		<p>
+			在入门级 ARM 路由器上，保留充足的 CPU 余量比堆满所有限流选项更重要。
+			注意：<strong>不限最大速率（<span class="sl-code">max = 0</span>）本身不会减少 HTB 调度开销</strong>，真正省 CPU 的关键在于
+			<strong>关闭高开销的 UDP/连接数限包</strong>，以及<strong>减少或免去大流量下行进入 <span class="sl-code">br-lan</span> HTB 队列</strong>：
+		</p>
+
+		<table class="sl-help-table">
+			<thead>
+				<tr>
+					<th>实用方案</th>
+					<th>关键参数设置</th>
+					<th>为什么省 CPU / 实际效果</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td>
+						<span class="sl-badge sl-badge-green">一档 · 极致省 CPU</span><br />
+						<strong>总下行 = 0 + 小包优先</strong>
+					</td>
+					<td>
+						• <strong>总上行</strong>：填实测上行的 85%~90%（如 <span class="sl-code">45</span>）<br />
+						• <strong>总下行</strong>：填 <span class="sl-code">0</span>（关闭下行 HTB 队列）<br />
+						• <strong>开启小包/ACK/DNS 最高优先</strong>：<span class="sl-badge sl-badge-blue">勾选（强烈推荐）</span><br />
+						• 规则内 <span class="sl-code">max_conn = 0</span>、<span class="sl-code">udp_pps = 0</span>
+					</td>
+					<td>
+						家庭宽带高度非对称（如 45M 上 / 390M 下）：<strong>90% 的卡顿源于上行被占满堵死 ACK/DNS/游戏包</strong>，而 <strong>90% 的 CPU 软中断却消耗在 390M 下行过 HTB 上</strong>。<br />
+						设 <span class="sl-code">总下行 = 0</span> 后引擎完全不建 <span class="sl-code">br-lan</span> 下行队列和下行规则，仅用极低 CPU 管好上行与小包优先，游戏/网页不卡顿且大幅释放 CPU。
+					</td>
+				</tr>
+				<tr>
+					<td>
+						<span class="sl-badge sl-badge-blue">二档 · 均衡最小保障</span><br />
+						<strong>只保最小、不限最大</strong>
+					</td>
+					<td>
+						• <strong>总上行 / 总下行</strong>：均按 85%~90% 填写<br />
+						• 规则内<strong>只填最小保障</strong>（<span class="sl-code">up_min</span> / <span class="sl-code">down_min</span>），<strong>最大速率填 <span class="sl-code">0</span>（不封顶）</strong><br />
+						• <strong>开启小包/ACK/DNS 最高优先</strong>：<span class="sl-badge sl-badge-blue">勾选（强烈推荐）</span><br />
+						• <strong>关掉高开销项</strong>：<span class="sl-code">max_conn = 0</span>、<span class="sl-code">udp_pps = 0</span><br />
+						• 低性能 ARM 建议配 <span class="sl-code">bypass_rules</span>，仅框住需要管束的 IP/小 DHCP 段
+					</td>
+					<td>
+						空闲时单设备可跑满速不浪费带宽，多设备抢网时按最小保障公平兜底；关闭 <span class="sl-code">hashlimit</span> / <span class="sl-code">connlimit</span> 省去额外查表加锁开销，配合 <span class="sl-code">bypass_rules</span> 让未限速主力机继续走 Flow Offload 加速。
+					</td>
+				</tr>
+				<tr>
+					<td>
+						<span class="sl-badge sl-badge-gray">满血档 · 强力硬件</span><br />
+						<strong>全精准流控</strong>
+					</td>
+					<td>
+						• <span class="sl-code">bypass_all</span> + 整网段 <span class="sl-code">per_ip</span> + 上下行全开 + <span class="sl-code">fq_codel</span> + 小包优先 + 按需开启连接数/UDP 限包
+					</td>
+					<td>
+						适合 <strong>MT7986A (2.0GHz 四核)</strong> 或 <strong>x86 软路由 (J4125/N100 等)</strong>，算力充裕，完全无需妥协任何限速精度。
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+
+	<!-- 5. 兼容性与常见排查 -->
+	<div class="sl-help-card">
+		<h4><%:五、多插件兼容性与常见问题%></h4>
 		<ul>
 			<li><strong>与 Passwall / SSR+ / OpenClash 兼容</strong>：本插件仅使用数据包标记的高 24 位（<span class="sl-code">0x01XXXX00 / 0x02XXXX00</span>，掩码 <span class="sl-code">0xffffff00</span>），与代理插件常用的低 8 位（<span class="sl-code">0x000000ff</span>）完全隔离，互不冲突。</li>
 			<li><strong>与 ZeroTier / IPSec VPN 兼容</strong>：规则按 WAN 出口与 LAN 桥接接口精确匹配，不会干扰 <span class="sl-code">zt*</span> 或 <span class="sl-code">ipsec0</span> 隧道转发与路由。</li>

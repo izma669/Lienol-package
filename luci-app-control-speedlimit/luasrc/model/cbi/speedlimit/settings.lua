@@ -100,8 +100,9 @@ o:value("bypass_rules", translate("仅绕过已配置规则的 IP（未限速设
 o:value("keep", translate("不干预流卸载（仅排查用，开启加速时限速会不准）"))
 o.default = "bypass_all"
 
-o = s:option(Flag, "ack_prio", translate("小包 / ACK / DNS 最高优先"),
-	translate("开启后将 TCP 小 ACK 包、SYN/RST、DNS(53) 及 ICMP 自动归入最高优先级队列（prio 0），即使某设备把上行打满，网页打开和游戏延迟依然流畅。"))
+o = s:option(Flag, "ack_prio",
+	'<span style="color:#0b5ed7;font-weight:600;">' .. translate("开启小包/ACK/DNS 最高优先") .. '</span>',
+	'<strong style="color:#1a7f37;">【强烈推荐开启】</strong>' .. translate("开启后将 TCP 小 ACK 包、SYN/RST、DNS(53) 及 ICMP 自动归入最高优先级队列（prio 0），即使某设备把上行打满，网页打开和游戏延迟依然流畅；CPU 开销极低，低性能路由器也强烈推荐默认保持开启。"))
 o.default = "1"
 o.rmempty = false
 
