@@ -235,6 +235,7 @@ function index()
 	entry({"admin", "control", "speedlimit"}, alias("admin", "control", "speedlimit", "monitor"), _("网速控制"), 12).dependent = false
 	entry({"admin", "control", "speedlimit", "monitor"}, template("speedlimit/monitor"), _("实时监控"), 10).leaf = true
 	entry({"admin", "control", "speedlimit", "config"}, cbi("speedlimit/settings"), _("规则配置"), 20).leaf = true
+	entry({"admin", "control", "speedlimit", "help"}, template("speedlimit/help"), _("使用帮助"), 30).leaf = true
 	entry({"admin", "control", "speedlimit", "rule"}, cbi("speedlimit/rule_detail"), nil).leaf = true
 
 	entry({"admin", "control", "speedlimit", "status"}, call("act_status")).leaf = true

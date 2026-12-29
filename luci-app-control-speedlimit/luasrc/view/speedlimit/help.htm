@@ -1,0 +1,295 @@
+<%+header%>
+
+<style type="text/css">
+.sl-help-wrap {
+	max-width: 1120px;
+	font-size: 13px;
+	line-height: 1.65;
+	color: #2c3e50;
+}
+.sl-help-banner {
+	margin: 8px 0 16px 0;
+	padding: 12px 16px;
+	background: #f8fbfe;
+	border: 1px solid #d9e4f0;
+	border-left: 4px solid #0d6efd;
+	border-radius: 4px;
+}
+.sl-help-banner h3 {
+	margin: 0 0 6px 0;
+	font-size: 16px;
+	color: #0b5ed7;
+}
+.sl-help-banner p {
+	margin: 0;
+	color: #495057;
+}
+.sl-help-card {
+	margin-bottom: 16px;
+	padding: 14px 16px;
+	background: #ffffff;
+	border: 1px solid #dfe6ee;
+	border-radius: 4px;
+}
+.sl-help-card h4 {
+	margin: 0 0 10px 0;
+	padding-bottom: 6px;
+	border-bottom: 1px solid #edf2f7;
+	font-size: 15px;
+	font-weight: 600;
+	color: #1f2937;
+}
+.sl-help-card ul, .sl-help-card ol {
+	margin: 6px 0 8px 20px;
+	padding: 0;
+}
+.sl-help-card li {
+	margin-bottom: 6px;
+}
+.sl-help-table {
+	width: 100%;
+	border-collapse: collapse;
+	margin: 10px 0 6px 0;
+	font-size: 13px;
+}
+.sl-help-table th, .sl-help-table td {
+	padding: 8px 10px;
+	border: 1px solid #e5e7eb;
+	text-align: left;
+	vertical-align: top;
+}
+.sl-help-table th {
+	background: #f5f7fa;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.sl-badge {
+	display: inline-block;
+	padding: 2px 7px;
+	border-radius: 3px;
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.sl-badge-green { background: #e6f6ec; color: #1a7f37; border: 1px solid #b7e4c7; }
+.sl-badge-blue { background: #e7f1ff; color: #0b5ed7; border: 1px solid #b6d4fe; }
+.sl-badge-yellow { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+.sl-badge-red { background: #fdecec; color: #c92a2a; border: 1px solid #f5c2c7; }
+.sl-badge-gray { background: #f1f3f5; color: #495057; border: 1px solid #dee2e6; }
+.sl-tip-box {
+	margin-top: 10px;
+	padding: 10px 12px;
+	border-radius: 4px;
+	background: #fffbeb;
+	border: 1px solid #fde68a;
+	color: #78350f;
+}
+.sl-ok-box {
+	margin-top: 10px;
+	padding: 10px 12px;
+	border-radius: 4px;
+	background: #f0fdf4;
+	border: 1px solid #bbf7d0;
+	color: #166534;
+}
+.sl-code {
+	display: inline-block;
+	padding: 1px 5px;
+	background: #f1f5f9;
+	border: 1px solid #e2e8f0;
+	border-radius: 3px;
+	font-family: Consolas, Monaco, monospace;
+	font-size: 12px;
+	color: #0f172a;
+}
+</style>
+
+<h2><%:网速控制 — 使用教程与硬件参考%></h2>
+
+<div class="sl-help-wrap">
+
+	<div class="sl-help-banner">
+		<h3><%:引擎定位：类海蜘蛛 V6/V8 级精准 HTB + fq_codel 流控%></h3>
+		<p>
+			本插件基于 Linux 内核 <span class="sl-code">tc HTB</span> + <span class="sl-code">fq_codel</span> + <span class="sl-code">iptables connlimit / hashlimit</span> 实现，
+			支持对单 IP、IP 段或整个网段建立<strong>每 IP 独立限速通道</strong>，空闲时自由借用带宽、拥堵时按保障值与优先级公平分配，
+			并自动压制缓冲膨胀（Bufferbloat），让下载、BT、直播、游戏同时运行不卡顿。
+		</p>
+	</div>
+
+	<!-- 1. 快速上手使用教程 -->
+	<div class="sl-help-card">
+		<h4><%:一、四步快速上手使用教程%></h4>
+		<ol>
+			<li>
+				<strong>第一步：设置全局总上行 / 总下行带宽</strong><br />
+				进入「规则配置」→「全局带宽与引擎设置」：
+				<ul>
+					<li><strong>WAN 出口接口</strong>：保持默认 <span class="sl-code">自动检测默认出口</span>（PPPoE 拨号、光猫桥接、多拨重连时自动追踪）。</li>
+					<li><strong>总上行 / 总下行 (Mbps)</strong>：建议填写宽带实测满速的 <strong>85% ~ 90%</strong>（例如实测上行 50M / 下行 430M，可填上行 <span class="sl-code">45</span> / 下行 <span class="sl-code">390</span>）。只有让路由器成为瓶颈，HTB 与 <span class="sl-code">fq_codel</span> 才能在路由器侧接管排队，防止光猫或运营商大缓存堆积导致高延迟。</li>
+					<li><strong>队列算法</strong>：优先选择 <span class="sl-code">fq_codel</span>（公平队列 + 主动延迟控制）；<strong>小包/ACK 优先</strong>建议开启，可避免上行打满时 TCP ACK 堵塞拖死下行速度。</li>
+				</ul>
+			</li>
+			<li>
+				<strong>第二步：添加限速规则（独立限速 vs 共享限速）</strong>
+				<ul>
+					<li><strong>目标 IP / IP 段 / 网段</strong>：支持单 IP（如 <span class="sl-code">192.168.0.120</span>）、范围（如 <span class="sl-code">192.168.0.100-192.168.0.200</span>）或 CIDR 网段（如 <span class="sl-code">192.168.0.0/24</span>）。</li>
+					<li><strong>独立限速 (<span class="sl-code">per_ip</span>，推荐)</strong>：段内每一个 IP 拥有独立的 HTB 令牌桶、并发连接上限和 UDP 限包额度，单台设备跑满下载不会抢走其他设备的保障带宽。</li>
+					<li><strong>共享限速 (<span class="sl-code">shared</span>)</strong>：规则内所有 IP 共用一条带宽通道（适合访客段或物联网设备统一封顶，极其省 CPU）。</li>
+					<li><strong>保障带宽 (min) 与 最大带宽 (max)</strong>：
+						<ul>
+							<li><strong>保障 (min)</strong>：网络拥堵时优先保证该 IP 能拿到的保底速度（单位 KB/s，例如下行保障 <span class="sl-code">64</span>~<span class="sl-code">512</span> KB/s，上行保障 <span class="sl-code">16</span>~<span class="sl-code">64</span> KB/s）。</li>
+							<li><strong>最大 (max)</strong>：填写 <span class="sl-code">0</span> 表示<strong>不封顶</strong>——网络空闲时自动借用全部剩余带宽跑满速，有人抢网时才按保障值与优先级动态收敛（海蜘蛛核心特性）。</li>
+						</ul>
+					</li>
+					<li><strong>优先级 (0~7)</strong>：数字越小优先级越高。推荐分层：游戏主机/会议电脑 <span class="sl-code">1~2</span>，日常手机电脑 <span class="sl-code">3~4</span>，下载机/电视/PT/PCDN <span class="sl-code">6~7</span>。</li>
+				</ul>
+			</li>
+			<li>
+				<strong>第三步：并发连接数与每秒 UDP 限包（防 BT / PCDN 拖垮全网）</strong>
+				<ul>
+					<li><strong>最大并发连接数 (<span class="sl-code">max_conn</span>)</strong>：限制单 IP 对外新建连接总数，防止迅雷/BT/PCDN 打爆路由器 <span class="sl-code">nf_conntrack</span> 连接跟踪表。常用推荐：普通设备 <span class="sl-code">300 ~ 500</span>，下载机/盒子 <span class="sl-code">150 ~ 300</span>，无需限制填 <span class="sl-code">0</span>。</li>
+					<li><strong>每秒 UDP 限包 (<span class="sl-code">udp_pps</span>)</strong>：防止 QUIC/P2P/UDP 洪泛占满小包转发能力。常用推荐：普通设备 <span class="sl-code">800 ~ 1500</span>，下载机 <span class="sl-code">300 ~ 500</span>，无需限制填 <span class="sl-code">0</span>。</li>
+				</ul>
+			</li>
+			<li>
+				<strong>第四步：实时监控与一键阻断</strong><br />
+				保存并应用后，在「实时监控」页可查看每个活跃 IP 的实时上下行速率、并发连接数、触发限速/丢包统计；支持点击 IP 深入查看连接详情，或对异常霸网设备执行「一键拉黑 / 解除」。
+			</li>
+		</ol>
+
+		<div class="sl-ok-box">
+			<strong>自动保护说明：</strong>填写整个局域网段（如 <span class="sl-code">192.168.0.0/24</span>）时，引擎会<strong>自动跳过路由器本机管理 IP</strong>（不会把路由器加入限速或误拉黑）；且规则仅作用于 <span class="sl-code">FORWARD</span> 转发链（内网 ↔ 外网），<strong>局域网内访问路由器 Samba / MiniDLNA / OwnTone / NAS 均保持全速不限速</strong>。
+		</div>
+	</div>
+
+	<!-- 2. 硬件加速 / Flow Offloading 协同说明 -->
+	<div class="sl-help-card">
+		<h4><%:二、硬件加速 / 流卸载（Flow Offloading）协同原理与模式选择%></h4>
+		<p>
+			OpenWrt 防火墙中的「软件流卸载 / 硬件流卸载（Flow Offloading）」会让已建立连接的数据包走内核快捷通道直接转发，从而<strong>跳过 <span class="sl-code">iptables mangle</span> 打标和 <span class="sl-code">tc HTB</span> 限速队列</strong>。
+			因此，<strong>全速流卸载与精准 QoS 限速在机制上互斥</strong>，本插件提供三种协同模式按需取舍：
+		</p>
+
+		<table class="sl-help-table">
+			<thead>
+				<tr>
+					<th>协同模式</th>
+					<th>加速与限速机制</th>
+					<th>优点 / 局限</th>
+					<th>适用场景与设备</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td>
+						<span class="sl-badge sl-badge-green">bypass_all</span><br />
+						<strong>全部绕过流卸载</strong><br />
+						<small>（默认 · 全精准）</small>
+					</td>
+					<td>所有转发流量绕过 Flow Offload，100% 经过内核 <span class="sl-code">mangle</span> 与 <span class="sl-code">tc HTB</span> 精准调度；关闭本插件时自动恢复加速。</td>
+					<td><strong>效果最好、最精准</strong>，整网所有设备（含默认兜底队列）统一受控、绝不漏网。<br />局限：完全依靠 CPU 软中断转发，对处理器单核性能要求高。</td>
+					<td><strong>x86 软路由（首选）</strong>、中高端 ARMv8 路由器，或宽带 ≤ 100Mbps 的老旧 ARM 路由器。</td>
+				</tr>
+				<tr>
+					<td>
+						<span class="sl-badge sl-badge-blue">bypass_rules</span><br />
+						<strong>仅绕过规则内 IP</strong><br />
+						<small>（混合折中）</small>
+					</td>
+					<td>只有命中规则的 IP 绕过 Flow Offload 进入精准限速；<strong>未写入规则的设备保留硬件/软件加速</strong>。</td>
+					<td>兼顾高性能与定点限速：主力电脑/NAS 满速跑且省 CPU，下载机/客网精准受控。<br />注意：如果规则目标填了整个 <span class="sl-code">/24</span>，全网都会被绕过，效果等同 <span class="sl-code">bypass_all</span>。</td>
+					<td><strong>低性能 ARM 路由器 + 高带宽（200M~500M+）</strong>，只对指定几台设备或小范围 DHCP 段限速。</td>
+				</tr>
+				<tr>
+					<td>
+						<span class="sl-badge sl-badge-yellow">keep</span><br />
+						<strong>不干预流卸载</strong><br />
+						<small>（仅排查用）</small>
+					</td>
+					<td>不添加任何绕过规则，放任防火墙 Flow Offload 接管已建立的长连接。</td>
+					<td>CPU 软中断占用极低。<br />局限：只要防火墙开启了 Flow Offload，大流量下载会被加速短路，<strong>限速将失效或不准</strong>。</td>
+					<td>仅用于对比测试 CPU 负载，或防火墙本身已手动关闭 Flow Offload 的环境。</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+
+	<!-- 3. 路由器硬件与 CPU 要求 -->
+	<div class="sl-help-card">
+		<h4><%:三、路由器硬件性能与 CPU 要求（ARM vs x86 实测参考）%></h4>
+		<p>
+			精准 HTB + <span class="sl-code">fq_codel</span> 队列调度在 Linux 内核中主要消耗<strong>单核网络软中断（<span class="sl-code">NET_RX / NET_TX softirq</span>）</strong>。
+			绕过 Flow Offload 后，路由器能跑满多少带宽取决于<strong>CPU 单核主频、架构效率、规则/IP 数量以及是否启用连接数/UDP 限频</strong>：
+		</p>
+
+		<table class="sl-help-table">
+			<thead>
+				<tr>
+					<th>处理器平台级别</th>
+					<th>代表芯片 / 设备</th>
+					<th><span class="sl-code">bypass_all</span> 全精准实测吞吐参考</th>
+					<th>推荐配置策略</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td><span class="sl-badge sl-badge-red">入门级 ARMv7 / MIPS</span></td>
+					<td>高通 IPQ4019 (717MHz 四核)、MT7621 (880MHz 双核) 等老款硬路由</td>
+					<td>
+						整网段 200+ IP 独立队列 + <span class="sl-code">fq_codel</span>：<br />
+						单核软中断极限约 <strong>80 ~ 120 Mbps</strong>（实测 80M 下载即可将单核软中断顶到 95%~100%）。
+					</td>
+					<td>
+						若宽带 &gt; 100M：建议使用 <span class="sl-code">bypass_rules</span>，仅把需要限速的设备 IP 或较小 DHCP 段（如 30~50 个 IP）写入规则；其余主力设备保留 Flow Offload 加速。
+					</td>
+				</tr>
+				<tr>
+					<td><span class="sl-badge sl-badge-yellow">中高端 ARMv8</span></td>
+					<td>MT7981 / MT7986 (Filogic)、IPQ6000 / IPQ807x、RK3568 等（1.3 ~ 2.0GHz）</td>
+					<td>
+						<span class="sl-code">bypass_all</span> 全精准约 <strong>300 ~ 600 Mbps</strong>（依规则数与并发数略有浮动）。
+					</td>
+					<td>
+						300~500M 宽带可直接开 <span class="sl-code">bypass_all</span>；千兆宽带建议配合 <span class="sl-code">bypass_rules</span> 或适当缩减独立队列 IP 范围。
+					</td>
+				</tr>
+				<tr>
+					<td><span class="sl-badge sl-badge-green">x86 软路由（最佳）</span></td>
+					<td>Intel J4125 / N5105 / N100 / N305 / 酷睿等</td>
+					<td>
+						<span class="sl-code">bypass_all</span> 全精准 + 整网段 <span class="sl-code">per_ip</span> + <span class="sl-code">fq_codel</span> + 连接数/UDP 限频：<br />
+						轻松满速 <strong>1000 Mbps ~ 2.5 Gbps+</strong>，CPU 仍有大量余量。
+					</td>
+					<td>
+						<strong>直接开 <span class="sl-code">bypass_all</span> 全精准模式</strong>，整网段全开独立限速与小包优先，完全无需为了省 CPU 妥协流控效果。
+					</td>
+				</tr>
+			</tbody>
+		</table>
+
+		<div class="sl-tip-box">
+			<strong>ARM 嵌入式路由器特别提示：</strong>
+			<ul style="margin-bottom:0;">
+				<li>若使用 IPQ4019 等 32 位 ARM 路由器并开启满载下载，看到某一个核心软中断接近 100%（例如 <span class="sl-code">ksoftirqd/1</span> 飙高），这是处理器单核转发瓶颈的正常现象，并非插件故障。</li>
+				<li>若希望不妥协全精准 QoS 效果且跑满 300M~1000M+ 宽带，<strong>升级 x86 软路由（如 N100 / J4125）是最彻底的硬件方案</strong>。</li>
+				<li>内存要求：每 100 个独立 IP 队列仅占用几 MB 内核内存，一般 <strong>128MB 以上内存</strong>即可稳定运行（建议 <span class="sl-code">nf_conntrack_max</span> 按内存设置：256MB 设 32768，512MB 设 65535，1GB+ 设 131072）。</li>
+			</ul>
+		</div>
+	</div>
+
+	<!-- 4. 兼容性与常见排查 -->
+	<div class="sl-help-card">
+		<h4><%:四、多插件兼容性与常见问题%></h4>
+		<ul>
+			<li><strong>与 Passwall / SSR+ / OpenClash 兼容</strong>：本插件仅使用数据包标记的高 24 位（<span class="sl-code">0x01XXXX00 / 0x02XXXX00</span>，掩码 <span class="sl-code">0xffffff00</span>），与代理插件常用的低 8 位（<span class="sl-code">0x000000ff</span>）完全隔离，互不冲突。</li>
+			<li><strong>与 ZeroTier / IPSec VPN 兼容</strong>：规则按 WAN 出口与 LAN 桥接接口精确匹配，不会干扰 <span class="sl-code">zt*</span> 或 <span class="sl-code">ipsec0</span> 隧道转发与路由。</li>
+			<li><strong>为什么填写 <span class="sl-code">192.168.0.0/24</span> 后显示 253 个独立通道？</strong>：一个 <span class="sl-code">/24</span> 网段共 254 个可用主机地址，引擎自动排除了路由器本机管理 IP（如 <span class="sl-code">.254</span>），因此正好是 253 个客户端通道。</li>
+			<li><strong>为什么刚改完规则后，某台正在下载的设备速度没有立刻受限？</strong>：若之前处于加速模式，已存在的长连接可能仍停留在 Flow Offload 表中；切换为 <span class="sl-code">bypass_all</span> / <span class="sl-code">bypass_rules</span> 后，新建立的连接会立即受控，旧连接在断开重连后生效。</li>
+			<li><strong>编译固件依赖精简说明</strong>：本插件只需 <span class="sl-code">tc</span>、<span class="sl-code">kmod-sched-core</span>（含 <span class="sl-code">sch_htb</span> / <span class="sl-code">cls_fw</span> / <span class="sl-code">sch_fq_codel</span>）及 <span class="sl-code">iptables-mod-conntrack-extra / iprange / hashlimit</span>，<strong>无需安装庞大的 <span class="sl-code">kmod-sched</span> 全家桶</strong>，避免占用 32 位 ARM 有限的内核模块虚拟地址空间。</li>
+		</ul>
+	</div>
+
+</div>
+
+<%+footer%>
