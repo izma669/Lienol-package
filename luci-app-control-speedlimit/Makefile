@@ -5,8 +5,8 @@
 
 include $(TOPDIR)/rules.mk
 
-LUCI_TITLE:=LuCI Precision Speed/Connection/UDP-PPS Control (Hi-Spider Style)
-LUCI_DEPENDS:=+tc +kmod-sched-core +iptables-mod-conntrack-extra +iptables-mod-iprange +iptables-mod-hashlimit
+LUCI_TITLE:=LuCI support for Speedlimit QoS
+LUCI_DEPENDS:=+tc +kmod-sched-core +kmod-sched +iptables-mod-conntrack-extra +iptables-mod-iprange +iptables-mod-hashlimit
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-control-speedlimit
