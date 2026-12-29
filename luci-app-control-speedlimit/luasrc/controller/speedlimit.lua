@@ -187,31 +187,189 @@ local function get_online_ips()
 	return online
 end
 
-local function get_conntrack_top(names)
+local function ip_to_int(ip)
+	local a, b, c, d = (ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+	if not a then return nil end
+	return ((tonumber(a) * 256 + tonumber(b)) * 256 + tonumber(c)) * 256 + tonumber(d)
+end
+
+local function ip_matches_target(ip, target)
+	if not ip or not target or target == "" then return false end
+	if ip == target then return true end
+	local ipn = ip_to_int(ip)
+	if not ipn then return false end
+	local s_ip, e_ip = target:match("^([^%-]+)%-([^%-]+)$")
+	if s_ip and e_ip then
+		local sn, en = ip_to_int(s_ip), ip_to_int(e_ip)
+		return (sn and en and ipn >= sn and ipn <= en) and true or false
+	end
+	local net_ip, mask = target:match("^([^/]+)/(%d+)$")
+	if net_ip and mask then
+		local nn = ip_to_int(net_ip)
+		local m = tonumber(mask)
+		if nn and m and m >= 0 and m <= 32 then
+			local sz = 2 ^ (32 - m)
+			local base = math.floor(nn / sz) * sz
+			return ipn >= base and ipn < (base + sz)
+		end
+	end
+	return false
+end
+
+local function now_sec()
+	local ok, nixio = pcall(require, "nixio")
+	if ok and nixio and nixio.gettimeofday then
+		local sec, usec = nixio.gettimeofday()
+		return sec + (usec / 1000000)
+	end
+	return os.time()
+end
+
+local function update_ct_down_cache(cur_flows)
+	local cache_path = "/tmp/speedlimit.ct_down.cache"
+	local prev_t = 0
+	local prev_cum = {}
+	local prev_kbs = {}
+	local prev_flow = {}
+
+	local cf = io.open(cache_path, "r")
+	if cf then
+		for line in cf:lines() do
+			local tag = line:sub(1, 2)
+			if tag == "T " then
+				prev_t = tonumber(line:sub(3)) or 0
+			elseif tag == "C " then
+				local ip, b = line:match("^C (%S+) (%S+)$")
+				if ip and b then prev_cum[ip] = tonumber(b) or 0 end
+			elseif tag == "R " then
+				local ip, r = line:match("^R (%S+) (%S+)$")
+				if ip and r then prev_kbs[ip] = tonumber(r) or 0 end
+			elseif tag == "F " then
+				local fk, b = line:match("^F (%S+) (%S+)$")
+				if fk and b then prev_flow[fk] = tonumber(b) or 0 end
+			end
+		end
+		cf:close()
+	end
+
+	local now = now_sec()
+	local dt = (prev_t > 0) and (now - prev_t) or 0
+	if prev_t > 0 and dt >= 0 and dt < 0.25 then
+		return prev_cum, prev_kbs
+	end
+
+	local cum = {}
+	for ip, b in pairs(prev_cum) do cum[ip] = b end
+	local ip_delta = {}
+
+	if prev_t == 0 then
+		-- First poll: seed cumulative totals from active flows without creating a fake rate spike
+		for _, info in pairs(cur_flows) do
+			cum[info.ip] = (cum[info.ip] or 0) + info.bytes
+		end
+	else
+		for fk, info in pairs(cur_flows) do
+			local pb = prev_flow[fk]
+			local d = 0
+			if pb then
+				if info.bytes >= pb then d = info.bytes - pb end
+			else
+				d = info.bytes
+			end
+			if d > 0 then
+				ip_delta[info.ip] = (ip_delta[info.ip] or 0) + d
+			end
+		end
+		for ip, d in pairs(ip_delta) do
+			cum[ip] = (cum[ip] or 0) + d
+		end
+	end
+
+	local kbs = {}
+	if dt > 0.1 and dt < 30 then
+		for ip, d in pairs(ip_delta) do
+			kbs[ip] = math.floor(((d / 1024) / dt) * 10 + 0.5) / 10
+		end
+	end
+
+	local tmp_path = cache_path .. ".tmp"
+	local wf = io.open(tmp_path, "w")
+	if wf then
+		wf:write(string.format("T %.3f\n", now))
+		for ip, b in pairs(cum) do
+			if b > 0 then wf:write(string.format("C %s %.0f\n", ip, b)) end
+		end
+		for ip, r in pairs(kbs) do
+			if r > 0 then wf:write(string.format("R %s %.1f\n", ip, r)) end
+		end
+		for fk, info in pairs(cur_flows) do
+			wf:write(string.format("F %s %.0f\n", fk, info.bytes))
+		end
+		wf:close()
+		os.rename(tmp_path, cache_path)
+	end
+
+	return cum, kbs
+end
+
+local function get_conntrack_top(names, collect_down)
 	local lan_ip = trim(luci.sys.exec("uci -q get network.lan.ipaddr 2>/dev/null"))
 	local prefix = lan_ip:match("^(%d+%.%d+%.%d+%.)") or "192.168."
 	local stats = {}
+	local cur_flows = collect_down and {} or nil
 	local f = io.open("/proc/net/nf_conntrack", "r")
 	if f then
 		for line in f:lines() do
 			local proto = line:match("^ipv4%s+2%s+(%w+)")
 			if proto then
-				local src = line:match("src=(%d+%.%d+%.%d+%.%d+)")
-				if src and src:sub(1, #prefix) == prefix and src ~= lan_ip then
-					local s = stats[src]
+				local src1, dst1 = line:match("src=(%d+%.%d+%.%d+%.%d+)%s+dst=(%d+%.%d+%.%d+%.%d+)")
+				if src1 and src1:sub(1, #prefix) == prefix and src1 ~= lan_ip then
+					local s = stats[src1]
 					if not s then
-						s = { ip = src, host = names[src] or "-", total = 0, tcp = 0, udp = 0, other = 0 }
-						stats[src] = s
+						s = { ip = src1, host = names[src1] or "-", total = 0, tcp = 0, udp = 0, other = 0 }
+						stats[src1] = s
 					end
 					s.total = s.total + 1
 					if proto == "tcp" then s.tcp = s.tcp + 1
 					elseif proto == "udp" then s.udp = s.udp + 1
 					else s.other = s.other + 1
 					end
+
+					if collect_down and dst1 and dst1:sub(1, #prefix) ~= prefix then
+						local b1, b2
+						for b in line:gmatch("bytes=(%d+)") do
+							if not b1 then b1 = tonumber(b) or 0 else b2 = tonumber(b) or 0; break end
+						end
+						if b2 and b2 > 0 then
+							local sp1, dp1 = line:match("sport=(%d+)%s+dport=(%d+)")
+							local fk = proto .. ":" .. src1 .. ":" .. (sp1 or "0") .. ">" .. dst1 .. ":" .. (dp1 or "0")
+							cur_flows[fk] = { ip = src1, bytes = b2 }
+						end
+					end
+				elseif collect_down and src1 and src1:sub(1, #prefix) ~= prefix then
+					-- Incoming WAN->LAN port-forward flow: reply src is LAN client, orig bytes is download
+					local first_done, src2 = false, nil
+					for sip in line:gmatch("src=(%d+%.%d+%.%d+%.%d+)") do
+						if first_done then src2 = sip; break end
+						first_done = true
+					end
+					if src2 and src2:sub(1, #prefix) == prefix and src2 ~= lan_ip then
+						local b1 = tonumber(line:match("bytes=(%d+)")) or 0
+						if b1 > 0 then
+							local sp1, dp1 = line:match("sport=(%d+)%s+dport=(%d+)")
+							local fk = proto .. ":" .. src1 .. ":" .. (sp1 or "0") .. ">" .. src2 .. ":" .. (dp1 or "0")
+							cur_flows[fk] = { ip = src2, bytes = b1 }
+						end
+					end
 				end
 			end
 		end
 		f:close()
+	end
+
+	local ct_down_cum, ct_down_kbs = {}, {}
+	if collect_down then
+		ct_down_cum, ct_down_kbs = update_ct_down_cache(cur_flows)
 	end
 
 	local list = {}
@@ -223,7 +381,7 @@ local function get_conntrack_top(names)
 	for i = 1, math.min(#list, 30) do
 		top[i] = list[i]
 	end
-	return top, stats
+	return top, stats, ct_down_cum, ct_down_kbs
 end
 
 function index()
@@ -317,7 +475,8 @@ function act_stats()
 	local names = get_client_names()
 	local online = get_online_ips()
 
-	local ct_top, ct_by_ip = get_conntrack_top(names)
+	local use_ct_down = (st.active and st.total_down_kbit <= 0)
+	local ct_top, ct_by_ip, ct_down_cum, ct_down_kbs = get_conntrack_top(names, use_ct_down)
 
 	local resp = {
 		active = st.active,
@@ -376,6 +535,7 @@ function act_stats()
 		end
 
 		local map_raw = read_file("/var/run/speedlimit.map") or ""
+		local claimed_ips = {}
 		for line in map_raw:gmatch("[^\r\n]+") do
 			local idx, hex_id, mode, comment, target, prio, umin, umax, dmin, dmax, mconn, upps =
 				line:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
@@ -383,6 +543,35 @@ function act_stats()
 				local key = norm_hex(hex_id)
 				local uc = up_tc[key] or { bytes = 0, pkts = 0, dropped = 0, overlimits = 0, bps = 0 }
 				local dc = down_tc[key] or { bytes = 0, pkts = 0, dropped = 0, overlimits = 0, bps = 0 }
+				if use_ct_down then
+					if mode == "per_ip" then
+						claimed_ips[target] = true
+						dc = {
+							bytes = ct_down_cum[target] or 0,
+							pkts = 0, dropped = 0, overlimits = 0,
+							bps = (ct_down_kbs[target] or 0) * 1024
+						}
+					elseif mode == "shared" then
+						local sb, sk = 0, 0
+						for ip, b in pairs(ct_down_cum) do
+							if not claimed_ips[ip] and ip_matches_target(ip, target) then
+								claimed_ips[ip] = true
+								sb = sb + b
+								sk = sk + (ct_down_kbs[ip] or 0)
+							end
+						end
+						dc = { bytes = sb, pkts = 0, dropped = 0, overlimits = 0, bps = sk * 1024 }
+					elseif mode == "default" then
+						local db, dk = 0, 0
+						for ip, b in pairs(ct_down_cum) do
+							if not claimed_ips[ip] then
+								db = db + b
+								dk = dk + (ct_down_kbs[ip] or 0)
+							end
+						end
+						dc = { bytes = db, pkts = 0, dropped = 0, overlimits = 0, bps = dk * 1024 }
+					end
+				end
 
 				local is_blocked = (mode == "per_ip" and blocked_ips[target]) and true or false
 				local is_active = (uc.bytes > 0 or dc.bytes > 0 or online[target] or is_blocked)

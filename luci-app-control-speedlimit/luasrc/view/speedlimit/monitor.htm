@@ -312,7 +312,7 @@ function renderStats(d) {
 			ghtml += '<td><span class="sl-badge sl-badge-gray">P' + g.prio + '</span></td>';
 			ghtml += '<td class="sl-num">' + upQuota + '<br/>' + dnQuota + '</td>';
 			ghtml += '<td class="sl-num"><span style="color:#0d6efd;font-weight:700">↑</span> ' + fmtBytes(g.up_bytes)
-				+ '<br/><span style="color:#198754;font-weight:700">↓</span> ' + (d.total_down_kbit > 0 ? fmtBytes(g.down_bytes) : '-') + '</td>';
+				+ '<br/><span style="color:#198754;font-weight:700">↓</span> ' + fmtBytes(g.down_bytes) + '</td>';
 			ghtml += '<td class="sl-num">' + (g.conn_drops > 0 ? '<span class="sl-num-warn">' + g.conn_drops + '</span>' : '0') + '</td>';
 			ghtml += '<td class="sl-num">' + (g.udp_drops > 0 ? '<span class="sl-num-warn">' + g.udp_drops + '</span>' : '0') + '</td>';
 			ghtml += '</tr>';
@@ -353,6 +353,14 @@ function renderStats(d) {
 			+ '<th class="sl-num">UDP包数<span style="color:#c92a2a">/丢弃</span></th>'
 			+ '</tr></thead><tbody>';
 
+		var maxMonDownKbs = 1024;
+		if (!(d.total_down_kbit > 0)) {
+			for (var mi = 0; mi < clientRules.length; mi++) {
+				var mk = Number(clientRules[mi].down_kbs) || 0;
+				if (mk > maxMonDownKbs) maxMonDownKbs = mk;
+			}
+		}
+
 		for (var i = 0; i < clientRules.length; i++) {
 			var r = clientRules[i];
 			var k = r.classid;
@@ -360,14 +368,18 @@ function renderStats(d) {
 			var downKbs = r.down_kbs;
 			if (dt > 0 && slPrevBytes[k]) {
 				var du = r.up_bytes - slPrevBytes[k].up;
-				var dd = r.down_bytes - slPrevBytes[k].down;
 				if (du >= 0) upKbs = (du / 1024) / dt;
-				if (dd >= 0) downKbs = (dd / 1024) / dt;
+				if (d.total_down_kbit > 0) {
+					var dd = r.down_bytes - slPrevBytes[k].down;
+					if (dd >= 0) downKbs = (dd / 1024) / dt;
+				}
 			}
 			nextBytes[k] = { up: r.up_bytes, down: r.down_bytes };
 
 			var upPct = (r.up_max_kbs > 0) ? Math.min(100, Math.round(upKbs * 100 / r.up_max_kbs)) : 0;
-			var downPct = (r.down_max_kbs > 0) ? Math.min(100, Math.round(downKbs * 100 / r.down_max_kbs)) : 0;
+			var downPct = (r.down_max_kbs > 0)
+				? Math.min(100, Math.round(downKbs * 100 / r.down_max_kbs))
+				: (downKbs > 0 ? Math.min(100, Math.max(4, Math.round(downKbs * 100 / maxMonDownKbs))) : 0);
 			var upBarCls = upPct >= 85 ? 'sl-bar-fill-warn' : 'sl-bar-fill-up';
 			var downBarCls = downPct >= 85 ? 'sl-bar-fill-warn' : 'sl-bar-fill-down';
 			var isIpRow = (r.mode === 'per_ip');
@@ -386,11 +398,10 @@ function renderStats(d) {
 			html += '<td class="sl-num"><div class="sl-bar-bg"><div class="' + upBarCls + '" style="width:' + upPct + '%"></div></div>'
 				+ '<strong class="sl-spd">' + fmtSpeed(upKbs) + '</strong></td>';
 			html += '<td class="sl-num">' + fmtBytes(r.up_bytes) + '</td>';
-			html += '<td class="sl-num">' + (r.down_max_kbs > 0
-				? ('<div class="sl-bar-bg"><div class="' + downBarCls + '" style="width:' + downPct + '%"></div></div>'
-					+ '<strong class="sl-spd">' + fmtSpeed(downKbs) + '</strong>')
-				: '<span style="color:#888">-</span>') + '</td>';
-			html += '<td class="sl-num">' + (r.down_max_kbs > 0 ? fmtBytes(r.down_bytes) : '-') + '</td>';
+			var dnBarStyleCls = (r.down_max_kbs > 0) ? downBarCls : 'sl-bar-fill-down';
+			html += '<td class="sl-num"><div class="sl-bar-bg"><div class="' + dnBarStyleCls + '" style="width:' + downPct + '%"></div></div>'
+				+ '<strong class="sl-spd">' + fmtSpeed(downKbs) + '</strong></td>';
+			html += '<td class="sl-num">' + fmtBytes(r.down_bytes) + '</td>';
 			var tcpC = Number(r.tcp_conn) || 0;
 			var udpC = Number(r.udp_conn) || 0;
 			var cDrop = Number(r.conn_drops) || 0;

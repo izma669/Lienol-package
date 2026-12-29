@@ -162,7 +162,7 @@ stop_service() {
 	[ -n "$cur_wan" ] && [ "$cur_wan" != "$prev_wan" ] && clear_tc_dev "$cur_wan"
 	[ "$prev_lan" != "br-lan" ] && clear_tc_dev "br-lan"
 
-	rm -f "$STATE_FILE" "$MAP_FILE" "$GROUP_FILE" "$TMP_RULES" "$TMP_TC" "$TMP_MANGLE" "$TMP_FILTER"
+	rm -f "$STATE_FILE" "$MAP_FILE" "$GROUP_FILE" "$TMP_RULES" "$TMP_TC" "$TMP_MANGLE" "$TMP_FILTER" /tmp/speedlimit.ct_down.cache
 }
 
 target_match() {
@@ -228,6 +228,7 @@ start_service() {
 	fi
 
 	load_kmods
+	[ -w /proc/sys/net/netfilter/nf_conntrack_acct ] && echo 1 > /proc/sys/net/netfilter/nf_conntrack_acct 2>/dev/null
 
 	config_get wan_iface 'main' 'wan_iface' 'auto'
 	config_get lan_iface 'main' 'lan_iface' 'br-lan'
