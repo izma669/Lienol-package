@@ -79,6 +79,9 @@
 		</thead>
 		<tbody id="zt_peers_tbody"></tbody>
 	</table>
+	<div style="font-size:12px;color:#777;margin:-12px 0 14px 2px;">
+		<%:角色说明：PLANET 官方根服务器（握手/中转）；MOON 自建中转服；LEAF 成员设备/控制器。%>
+	</div>
 </div>
 
 <script type="text/javascript">//<![CDATA[
@@ -101,11 +104,11 @@ function statusBadge(st) {
 }
 
 function roleBadge(role) {
-	var cls = 'zt-badge-gray';
-	if (role === 'PLANET') cls = 'zt-badge-blue';
-	else if (role === 'MOON') cls = 'zt-badge-yellow';
-	else if (role === 'LEAF') cls = 'zt-badge-green';
-	return '<span class="zt-badge ' + cls + '">' + escHtml(role) + '</span>';
+	var cls = 'zt-badge-gray', tip = '';
+	if (role === 'PLANET') { cls = 'zt-badge-blue'; tip = '官方根服务器（握手/中转）'; }
+	else if (role === 'MOON') { cls = 'zt-badge-yellow'; tip = '自建私有中转服务器'; }
+	else if (role === 'LEAF') { cls = 'zt-badge-green'; tip = '普通成员设备或网络控制器'; }
+	return '<span class="zt-badge ' + cls + '"' + (tip ? ' title="' + tip + '"' : '') + '>' + escHtml(role) + '</span>';
 }
 
 function renderIfaceInfo(data) {

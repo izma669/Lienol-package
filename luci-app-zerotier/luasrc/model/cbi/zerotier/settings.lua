@@ -91,18 +91,6 @@ o = s:option(Flag, "allow_managed", translate("允许管理 IP/路由"))
 o.default = "1"
 o.rmempty = false
 
-o = s:option(Flag, "allow_global", translate("允许全局 IP/路由"))
-o.default = "0"
-o.rmempty = false
-
-o = s:option(Flag, "allow_default", translate("允许默认路由"))
-o.default = "0"
-o.rmempty = false
-
-o = s:option(Flag, "allow_dns", translate("允许 DNS"))
-o.default = "0"
-o.rmempty = false
-
 o = s:option(Flag, "fw_allow_input", translate("允许入站"))
 o.default = "0"
 o.rmempty = false
