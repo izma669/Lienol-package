@@ -19,6 +19,36 @@ TMP_RULES="/tmp/speedlimit.rules.tmp"
 TMP_TC="/tmp/speedlimit.tc.batch"
 TMP_MANGLE="/tmp/speedlimit.mangle.ipt"
 TMP_FILTER="/tmp/speedlimit.filter.ipt"
+LOCK_DIR="/var/lock/speedlimit-ctl.lock"
+LOCK_HELD=0
+
+acquire_lock() {
+	mkdir -p /var/lock 2>/dev/null
+	local tries=0
+	while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+		if [ -f "$LOCK_DIR/pid" ]; then
+			local lpid
+			lpid="$(cat "$LOCK_DIR/pid" 2>/dev/null)"
+			if [ -n "$lpid" ] && ! kill -0 "$lpid" 2>/dev/null; then
+				rm -rf "$LOCK_DIR" 2>/dev/null
+				continue
+			fi
+		fi
+		tries=$((tries + 1))
+		[ "$tries" -ge 40 ] && return 1
+		sleep 1
+	done
+	echo "$$" > "$LOCK_DIR/pid"
+	LOCK_HELD=1
+	trap 'release_lock' EXIT INT TERM
+}
+
+release_lock() {
+	if [ "$LOCK_HELD" -eq 1 ]; then
+		rm -rf "$LOCK_DIR" 2>/dev/null
+		LOCK_HELD=0
+	fi
+}
 
 load_kmods() {
 	local kver
@@ -1044,9 +1074,11 @@ unblock_ip() {
 
 case "$1" in
 	start|reload|restart)
+		acquire_lock || exit 0
 		start_service
 		;;
 	stop)
+		acquire_lock || exit 0
 		stop_service
 		;;
 	block)
