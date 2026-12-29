@@ -287,8 +287,8 @@ function renderStats(d) {
 	if (d.active && d.groups && d.groups.length > 0) {
 		var ghtml = '<table class="table sl-table"><thead><tr>'
 			+ '<th>规则名称</th><th>目标 IP / 段</th><th>方式</th><th class="sl-num">活跃/总IP</th><th>优先级</th>'
-			+ '<th class="sl-num"><span style="color:#0d6efd">上行</span>/<span style="color:#198754">下行</span>配额</th>'
-			+ '<th class="sl-num"><span style="color:#0d6efd">上行</span>/<span style="color:#198754">下行</span>总流量</th>'
+			+ '<th class="sl-num"><span style="color:#0d6efd">↑上</span><span style="color:#198754">↓下</span>配额</th>'
+			+ '<th class="sl-num"><span style="color:#0d6efd">↑上</span><span style="color:#198754">↓下</span>总流量</th>'
 			+ '<th class="sl-num">TCP拦截</th><th class="sl-num">UDP包丢弃</th>'
 			+ '</tr></thead><tbody>';
 		for (var g_i = 0; g_i < d.groups.length; g_i++) {
@@ -296,14 +296,14 @@ function renderStats(d) {
 			var mb = g.mode === 'per_ip'
 				? '<span class="sl-badge sl-badge-blue">每IP独立</span>'
 				: '<span class="sl-badge sl-badge-gray">段内共享</span>';
-			var upQuota = '<span style="color:#0d6efd;font-weight:600">上行</span> '
+			var upQuota = '<span style="color:#0d6efd;font-weight:600">↑上</span> '
 				+ (g.up_min_kbs > 0 ? fmtQuota(g.up_min_kbs) : '自动') + ' ~ '
 				+ (g.up_max_kbs > 0 ? fmtQuota(g.up_max_kbs) : '总带宽');
 			var dnQuota = (d.total_down_kbit > 0)
-				? ('<span style="color:#198754;font-weight:600">下行</span> '
+				? ('<span style="color:#198754;font-weight:600">↓下</span> '
 					+ (g.down_min_kbs > 0 ? fmtQuota(g.down_min_kbs) : '自动') + ' ~ '
 					+ (g.down_max_kbs > 0 ? fmtQuota(g.down_max_kbs) : '总带宽'))
-				: '<span style="color:#198754;font-weight:600">下行</span> <span style="color:#888">不限</span>';
+				: '<span style="color:#198754;font-weight:600">↓下</span> <span style="color:#888">不限</span>';
 			ghtml += '<tr>';
 			ghtml += '<td><strong>' + esc(g.comment) + '</strong></td>';
 			ghtml += '<td>' + slIpLink(g.target) + '</td>';
@@ -311,8 +311,8 @@ function renderStats(d) {
 			ghtml += '<td class="sl-num"><strong>' + g.active_ips + '</strong> / ' + g.ip_count + '</td>';
 			ghtml += '<td><span class="sl-badge sl-badge-gray">P' + g.prio + '</span></td>';
 			ghtml += '<td class="sl-num">' + upQuota + '<br/>' + dnQuota + '</td>';
-			ghtml += '<td class="sl-num"><span style="color:#0d6efd;font-weight:600">上行</span> ' + fmtBytes(g.up_bytes)
-				+ '<br/><span style="color:#198754;font-weight:600">下行</span> ' + fmtBytes(g.down_bytes) + '</td>';
+			ghtml += '<td class="sl-num"><span style="color:#0d6efd;font-weight:600">↑上</span> ' + fmtBytes(g.up_bytes)
+				+ '<br/><span style="color:#198754;font-weight:600">↓下</span> ' + fmtBytes(g.down_bytes) + '</td>';
 			ghtml += '<td class="sl-num">' + (g.conn_drops > 0 ? '<span class="sl-num-warn">' + g.conn_drops + '</span>' : '0') + '</td>';
 			ghtml += '<td class="sl-num">' + (g.udp_drops > 0 ? '<span class="sl-num-warn">' + g.udp_drops + '</span>' : '0') + '</td>';
 			ghtml += '</tr>';
