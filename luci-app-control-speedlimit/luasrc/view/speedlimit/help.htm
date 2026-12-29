@@ -342,6 +342,69 @@
 				</tr>
 			</tbody>
 		</table>
+
+		<p style="margin:12px 0 6px 0;"><strong><%:常见实际机型推荐配置速查表：%></strong></p>
+		<table class="sl-help-table">
+			<thead>
+				<tr>
+					<th>实际芯片 / 常见机型</th>
+					<th>建议档位</th>
+					<th>推荐参数配置</th>
+					<th>性能参考与注意事项</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td><strong>MT7620</strong><br /><small>580MHz 单核 MIPS<br />（极路由 / 小米 mini / 优酷路由宝等）</small></td>
+					<td><span class="sl-badge sl-badge-red">一档 · 极简</span></td>
+					<td>
+						• <strong>总下行 = <span class="sl-code">0</span></strong>（仅控上行）<br />
+						• 开启「小包/ACK/DNS 最高优先」<br />
+						• 规则改用 <span class="sl-code">shared</span> 共享限速（或仅填 1~10 个单 IP）<br />
+						• <span class="sl-code">max_conn = 0</span>、<span class="sl-code">udp_pps = 0</span>、建议 <span class="sl-code">bypass_rules</span>
+					</td>
+					<td>单核算力极弱，<strong>切勿对整个 <span class="sl-code">/24</span> 开 253 路独立队列</strong>；全精准转发极限约 <strong>20 ~ 35 Mbps</strong>。</td>
+				</tr>
+				<tr>
+					<td><strong>MT7621</strong><br /><small>880MHz 双核四线程 MIPS<br />（红米 AC2100 / K2P / 新路由 3 等）</small></td>
+					<td><span class="sl-badge sl-badge-yellow">一档 / 二档</span></td>
+					<td>
+						• 宽带 &gt; 100M：<strong>总下行 = <span class="sl-code">0</span></strong> + 只控上行 + 小包优先<br />
+						• 需控下载机时：用 <span class="sl-code">bypass_rules</span> 仅框住几台设备或小范围 DHCP 段（20~50 IP）<br />
+						• <span class="sl-code">max_conn = 0</span>、<span class="sl-code">udp_pps = 0</span>
+					</td>
+					<td>上下行全开 <span class="sl-code">bypass_all</span> 极限约 <strong>80 ~ 120 Mbps</strong>；放行下行（填 0）后可显著释放 CPU 跑更高带宽。</td>
+				</tr>
+				<tr>
+					<td><strong>IPQ4019</strong><br /><small>717MHz 四核 ARMv7<br />（品胜 R619AC / 竞斗云等）</small></td>
+					<td><span class="sl-badge sl-badge-yellow">一档（实测最佳）</span></td>
+					<td>
+						• <strong>总下行 = <span class="sl-code">0</span></strong> + 总上行填实测 90%（如 <span class="sl-code">45</span>）<br />
+						• 整网段 <span class="sl-code">per_ip</span> 仅设上行最小保障（如 <span class="sl-code">16</span> KB/s，最大 <span class="sl-code">0</span>）<br />
+						• 开启「小包/ACK/DNS 最高优先」，<span class="sl-code">max_conn = 0</span>、<span class="sl-code">udp_pps = 0</span>
+					</td>
+					<td>实测上下行全开 80M 即顶死单核；放弃下行（填 0）后 <strong>117+ Mbps 下载单核软中断仅 ~59%</strong>，流畅且稳定。</td>
+				</tr>
+				<tr>
+					<td><strong>MT7986A</strong><br /><small>2.0GHz 四核 ARMv8<br />（龙物 S20 / 红米 AX6000 / TUF AX4200 等）</small></td>
+					<td><span class="sl-badge sl-badge-blue">二档 / 满血</span></td>
+					<td>
+						• 500M 以内宽带：直接 <strong><span class="sl-code">bypass_all</span> + 上下行全开 + 整网段 <span class="sl-code">per_ip</span> + <span class="sl-code">fq_codel</span> + 小包优先</strong><br />
+						• 千兆宽带跑满速时：可配 <span class="sl-code">bypass_rules</span> 或缩减 <span class="sl-code">per_ip</span> 范围
+					</td>
+					<td>单核性能为 IPQ4019 的 3~4 倍，全精准稳跑 <strong>400 ~ 600 Mbps</strong>，日常 300~500M 宽带无需放弃下行控制。</td>
+				</tr>
+				<tr>
+					<td><strong>x86 软路由</strong><br /><small>J4125 / N5105 / N100 / 酷睿等</small></td>
+					<td><span class="sl-badge sl-badge-green">满血全精准</span></td>
+					<td>
+						• <strong><span class="sl-code">bypass_all</span> + 上下行全开 + 整网段 <span class="sl-code">per_ip</span> + <span class="sl-code">fq_codel</span> + 小包优先</strong><br />
+						• 按需开启 <span class="sl-code">max_conn</span>（300~500）与 <span class="sl-code">udp_pps</span>（800~1500）
+					</td>
+					<td>轻松满速 <strong>1000 Mbps ~ 2.5 Gbps+</strong>，不妥协任何限速精度与防洪能力。</td>
+				</tr>
+			</tbody>
+		</table>
 	</div>
 
 	<!-- 5. 兼容性与常见排查 -->
