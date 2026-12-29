@@ -1,0 +1,10 @@
+#!/bin/sh
+
+[ "$ACTION" = "ifup" ] || exit 0
+[ "$(uci -q get speedlimit.main.enabled)" = "1" ] || exit 0
+
+case "$INTERFACE" in
+	wan|wwan|wan6)
+		/usr/bin/speedlimit-ctl reload >/dev/null 2>&1 &
+		;;
+esac

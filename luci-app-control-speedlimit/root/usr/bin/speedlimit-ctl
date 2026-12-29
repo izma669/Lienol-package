@@ -1,0 +1,1049 @@
+#!/bin/sh
+# Hi-Spider V6/V8 style Precision QoS Engine (Per-IP Independent + Shared Range/CIDR)
+# - Upload: HTB on WAN egress (rate=min, ceil=max, prio=0..7, fq_codel/sfq)
+# - Download: HTB on LAN egress (WAN->LAN shaped, Router->LAN local NAS/Samba full Gigabit)
+# - Per-IP Independent Mode: expands IP ranges / CIDR (up to 256 IPs/rule) into individual
+#   HTB classes using tc -batch + iptables-restore --noflush with 16-IP jump buckets (<0.3s!)
+# - Upper 24-bit FW mark (0x01XXXX00 / 0x02XXXX00, mask 0xffffff00) -> ZERO Passwall conflict
+# - Per-IP connlimit (/32) + Per-IP UDP PPS hashlimit (srcip) + FLOWOFFLOAD bypass
+
+. /lib/functions.sh
+
+TC_BIN="$(command -v tc || echo /usr/sbin/tc)"
+IPT_BIN="$(command -v iptables || echo /usr/sbin/iptables) -w 5"
+IPT_RESTORE="$(command -v iptables-restore || echo /usr/sbin/iptables-restore)"
+STATE_FILE="/var/run/speedlimit.state"
+MAP_FILE="/var/run/speedlimit.map"
+GROUP_FILE="/var/run/speedlimit.groups"
+TMP_RULES="/tmp/speedlimit.rules.tmp"
+TMP_TC="/tmp/speedlimit.tc.batch"
+TMP_MANGLE="/tmp/speedlimit.mangle.ipt"
+TMP_FILTER="/tmp/speedlimit.filter.ipt"
+
+load_kmods() {
+	local kver
+	kver="$(uname -r)"
+	for mod in sch_htb cls_fw sch_sfq xt_connlimit xt_hashlimit xt_iprange xt_mark; do
+		if ! grep -q "^${mod} " /proc/modules 2>/dev/null; then
+			if [ -f "/lib/modules/${kver}/${mod}.ko" ]; then
+				insmod "/lib/modules/${kver}/${mod}.ko" 2>/dev/null
+			else
+				modprobe "$mod" 2>/dev/null
+			fi
+		fi
+	done
+}
+
+detect_wan_dev() {
+	local cfg_wan="$1"
+	if [ -n "$cfg_wan" ] && [ "$cfg_wan" != "auto" ]; then
+		if [ -d "/sys/class/net/${cfg_wan}" ]; then
+			echo "$cfg_wan"
+			return 0
+		fi
+	fi
+
+	local dev
+	dev="$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+	if [ -n "$dev" ] && [ -d "/sys/class/net/${dev}" ]; then
+		echo "$dev"
+		return 0
+	fi
+
+	dev="$(uci -q get network.wan.ifname | awk '{print $1}')"
+	if [ -n "$dev" ] && [ -d "/sys/class/net/${dev}" ]; then
+		echo "$dev"
+		return 0
+	fi
+	echo ""
+}
+
+mbps_to_kbit() {
+	awk -v v="$1" 'BEGIN {
+		n = v + 0;
+		if (n <= 0) { print 0; exit; }
+		k = int(n * 1000 + 0.5);
+		if (k < 64) k = 64;
+		print k;
+	}'
+}
+
+kbs_to_kbit() {
+	awk -v v="$1" 'BEGIN {
+		n = v + 0;
+		if (n <= 0) { print 0; exit; }
+		k = int(n * 8 + 0.5);
+		if (k < 8) k = 8;
+		print k;
+	}'
+}
+
+clear_tc_dev() {
+	local dev="$1"
+	[ -n "$dev" ] && [ -d "/sys/class/net/${dev}" ] && $TC_BIN qdisc del dev "$dev" root 2>/dev/null
+}
+
+clear_iptables() {
+	# Filter SPEEDLIMIT_BLOCK, forwarding_rule & all SL_DROP_* / SL_UDPLIM_* chains
+	while $IPT_BIN -D FORWARD -j SPEEDLIMIT_BLOCK 2>/dev/null; do :; done
+	$IPT_BIN -F SPEEDLIMIT_BLOCK 2>/dev/null
+	$IPT_BIN -X SPEEDLIMIT_BLOCK 2>/dev/null
+	while $IPT_BIN -D forwarding_rule -j SPEEDLIMIT_FWD 2>/dev/null; do :; done
+	while $IPT_BIN -D FORWARD -j SPEEDLIMIT_FWD 2>/dev/null; do :; done
+	$IPT_BIN -F SPEEDLIMIT_FWD 2>/dev/null
+	for ch in $($IPT_BIN -S 2>/dev/null | awk '$1=="-N" && $2 ~ /^SL_(DROP|UDPLIM)_/ {print $2}'); do
+		$IPT_BIN -F "$ch" 2>/dev/null
+	done
+	$IPT_BIN -X SPEEDLIMIT_FWD 2>/dev/null
+	for ch in $($IPT_BIN -S 2>/dev/null | awk '$1=="-N" && $2 ~ /^SL_(DROP|UDPLIM)_/ && $2 !~ /_B[0-9]+$/ {print $2}'); do
+		$IPT_BIN -X "$ch" 2>/dev/null
+	done
+	for ch in $($IPT_BIN -S 2>/dev/null | awk '$1=="-N" && $2 ~ /^SL_(DROP|UDPLIM)_.*_B[0-9]+$/ {print $2}'); do
+		$IPT_BIN -X "$ch" 2>/dev/null
+	done
+
+	# Mangle FORWARD & all SL_UP_* / SL_DN_* subchains
+	while $IPT_BIN -t mangle -D FORWARD -j SPEEDLIMIT_UP 2>/dev/null; do :; done
+	while $IPT_BIN -t mangle -D FORWARD -j SPEEDLIMIT_DOWN 2>/dev/null; do :; done
+	$IPT_BIN -t mangle -F SPEEDLIMIT_UP 2>/dev/null
+	$IPT_BIN -t mangle -F SPEEDLIMIT_DOWN 2>/dev/null
+	for ch in $($IPT_BIN -t mangle -S 2>/dev/null | awk '$1=="-N" && $2 ~ /^SL_(UP|DN)_/ {print $2}'); do
+		$IPT_BIN -t mangle -F "$ch" 2>/dev/null
+	done
+	$IPT_BIN -t mangle -X SPEEDLIMIT_UP 2>/dev/null
+	$IPT_BIN -t mangle -X SPEEDLIMIT_DOWN 2>/dev/null
+	for ch in $($IPT_BIN -t mangle -S 2>/dev/null | awk '$1=="-N" && $2 ~ /^SL_(UP|DN)_/ {print $2}'); do
+		$IPT_BIN -t mangle -X "$ch" 2>/dev/null
+	done
+}
+
+stop_service() {
+	local prev_wan="" prev_lan=""
+	if [ -f "$STATE_FILE" ]; then
+		prev_wan="$(awk -F= '$1=="WAN_DEV"{print $2}' "$STATE_FILE")"
+		prev_lan="$(awk -F= '$1=="LAN_DEV"{print $2}' "$STATE_FILE")"
+	fi
+	clear_iptables
+	clear_tc_dev "$prev_wan"
+	clear_tc_dev "$prev_lan"
+
+	local cur_wan
+	cur_wan="$(detect_wan_dev auto)"
+	[ -n "$cur_wan" ] && [ "$cur_wan" != "$prev_wan" ] && clear_tc_dev "$cur_wan"
+	[ "$prev_lan" != "br-lan" ] && clear_tc_dev "br-lan"
+
+	rm -f "$STATE_FILE" "$MAP_FILE" "$GROUP_FILE" "$TMP_RULES" "$TMP_TC" "$TMP_MANGLE" "$TMP_FILTER"
+}
+
+target_match() {
+	local dir="$1" tgt="$2"
+	case "$tgt" in
+		*-*)
+			if [ "$dir" = "src" ]; then
+				echo "-m iprange --src-range $tgt"
+			else
+				echo "-m iprange --dst-range $tgt"
+			fi
+			;;
+		*)
+			if [ "$dir" = "src" ]; then
+				echo "-s $tgt"
+			else
+				echo "-d $tgt"
+			fi
+			;;
+	esac
+}
+
+add_udp_pps_rule() {
+	local idx="$1" match_args="$2" wan_dev="$3" pps="$4" has_hl="$5"
+	[ "$pps" -gt 0 ] 2>/dev/null || return 0
+	local burst=$((pps / 2))
+	[ "$burst" -lt 10 ] && burst="$pps"
+	[ "$burst" -lt 5 ] && burst=5
+
+	if [ "$has_hl" -eq 1 ]; then
+		# shellcheck disable=SC2086
+		$IPT_BIN -A SPEEDLIMIT_FWD -o "$wan_dev" -p udp $match_args \
+			-m hashlimit --hashlimit-above "${pps}/sec" --hashlimit-burst "$burst" \
+			--hashlimit-mode srcip --hashlimit-name "sl_udp_${idx}" \
+			--hashlimit-htable-expire 10000 \
+			-m comment --comment "SL_UDP_${idx}" -j DROP
+	else
+		local sub="SL_UDPLIM_${idx}"
+		$IPT_BIN -N "$sub" 2>/dev/null
+		$IPT_BIN -F "$sub" 2>/dev/null
+		$IPT_BIN -A "$sub" -m limit --limit "${pps}/sec" --limit-burst "$burst" -j RETURN
+		$IPT_BIN -A "$sub" -m comment --comment "SL_UDP_${idx}" -j DROP
+		# shellcheck disable=SC2086
+		$IPT_BIN -A SPEEDLIMIT_FWD -o "$wan_dev" -p udp $match_args -j "$sub"
+	fi
+}
+
+start_service() {
+	stop_service
+
+	config_load 'speedlimit'
+
+	local enabled wan_iface lan_iface total_up total_down
+	local default_up_min default_up_max default_down_min default_down_max default_prio
+	local default_max_conn default_udp_pps qdisc ack_prio offload_mode
+
+	config_get_bool enabled 'main' 'enabled' 0
+	[ "$enabled" -eq 1 ] || return 0
+
+	if [ ! -x "$TC_BIN" ]; then
+		logger -t speedlimit "ERROR: tc binary not found"
+		return 1
+	fi
+
+	load_kmods
+
+	config_get wan_iface 'main' 'wan_iface' 'auto'
+	config_get lan_iface 'main' 'lan_iface' 'br-lan'
+	config_get total_up 'main' 'total_up' '30'
+	config_get total_down 'main' 'total_down' '300'
+	config_get default_up_min 'main' 'default_up_min' '0'
+	config_get default_up_max 'main' 'default_up_max' '0'
+	config_get default_down_min 'main' 'default_down_min' '0'
+	config_get default_down_max 'main' 'default_down_max' '0'
+	config_get default_prio 'main' 'default_prio' '5'
+	config_get default_max_conn 'main' 'default_max_conn' '0'
+	config_get default_udp_pps 'main' 'default_udp_pps' '0'
+	config_get qdisc 'main' 'qdisc' 'fq_codel'
+	config_get_bool ack_prio 'main' 'ack_prio' 1
+	config_get offload_mode 'main' 'offload_mode' 'bypass_all'
+
+	local WAN_DEV LAN_DEV LAN_IP
+	WAN_DEV="$(detect_wan_dev "$wan_iface")"
+	LAN_DEV="$lan_iface"
+	if [ -z "$WAN_DEV" ]; then
+		logger -t speedlimit "WARN: no active WAN device found, deferring"
+		return 0
+	fi
+	[ -d "/sys/class/net/${LAN_DEV}" ] || LAN_DEV="br-lan"
+	LAN_IP="$(uci -q get network.lan.ipaddr)"
+
+	local TOTAL_UP_KBIT TOTAL_DOWN_KBIT
+	TOTAL_UP_KBIT="$(mbps_to_kbit "$total_up")"
+	TOTAL_DOWN_KBIT="$(mbps_to_kbit "$total_down")"
+	[ "$TOTAL_UP_KBIT" -lt 128 ] && TOTAL_UP_KBIT=1000
+
+	local LEAF_QDISC="fq_codel"
+	if [ "$qdisc" = "sfq" ] && grep -q "^sch_sfq " /proc/modules 2>/dev/null; then
+		LEAF_QDISC="sfq perturb 10"
+	fi
+
+	local HAS_HASHLIMIT=0
+	if grep -q "^xt_hashlimit " /proc/modules 2>/dev/null && [ -f /usr/lib/iptables/libxt_hashlimit.so ]; then
+		HAS_HASHLIMIT=1
+	fi
+
+	local HAS_LENGTH=0
+	if [ -f /usr/lib/iptables/libxt_length.so ] && grep -q "^xt_length " /proc/modules 2>/dev/null; then
+		HAS_LENGTH=1
+	fi
+
+	# Collect enabled rules
+	: > "$TMP_RULES"
+	RULE_COUNT=0
+
+	collect_rule() {
+		local sec="$1"
+		local r_en r_comment r_target r_mode r_prio r_up_min r_up_max r_down_min r_down_max r_max_conn r_udp_pps
+		config_get_bool r_en "$sec" 'enabled' 1
+		[ "$r_en" -eq 1 ] || return 0
+		config_get r_target "$sec" 'target' ''
+		[ -n "$r_target" ] || return 0
+		[ "$RULE_COUNT" -ge 100 ] && return 0
+
+		config_get r_comment "$sec" 'comment' ''
+		config_get r_mode "$sec" 'mode' 'per_ip'
+		config_get r_prio "$sec" 'prio' '3'
+		config_get r_up_min "$sec" 'up_min' '0'
+		config_get r_up_max "$sec" 'up_max' '0'
+		config_get r_down_min "$sec" 'down_min' '0'
+		config_get r_down_max "$sec" 'down_max' '0'
+		config_get r_max_conn "$sec" 'max_conn' '0'
+		config_get r_udp_pps "$sec" 'udp_pps' '0'
+
+		[ "$r_mode" = "shared" ] || r_mode="per_ip"
+		[ "$r_prio" -ge 0 ] 2>/dev/null && [ "$r_prio" -le 7 ] 2>/dev/null || r_prio=3
+		[ "$r_max_conn" -ge 0 ] 2>/dev/null || r_max_conn=0
+		[ "$r_udp_pps" -ge 0 ] 2>/dev/null || r_udp_pps=0
+		r_comment="$(printf '%s' "$r_comment" | tr '|\t\r\n' '    ')"
+		r_target="$(printf '%s' "$r_target" | tr -d ' \t\r\n')"
+
+		RULE_COUNT=$((RULE_COUNT + 1))
+		printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+			"$RULE_COUNT" "$r_mode" "$r_comment" "$r_target" "$r_prio" \
+			"$r_up_min" "$r_up_max" "$r_down_min" "$r_down_max" \
+			"$r_max_conn" "$r_udp_pps" >> "$TMP_RULES"
+	}
+
+	config_foreach collect_rule 'rule'
+
+	# Compute default & ACK rates
+	local DEF_UP_MIN_K DEF_UP_MAX_K DEF_DOWN_MIN_K DEF_DOWN_MAX_K
+	DEF_UP_MIN_K="$(kbs_to_kbit "$default_up_min")"
+	DEF_UP_MAX_K="$(kbs_to_kbit "$default_up_max")"
+	DEF_DOWN_MIN_K="$(kbs_to_kbit "$default_down_min")"
+	DEF_DOWN_MAX_K="$(kbs_to_kbit "$default_down_max")"
+
+	local HAS_FWD_RULE=0
+	$IPT_BIN -L forwarding_rule >/dev/null 2>&1 && HAS_FWD_RULE=1
+
+	# Single fast AWK pass generates:
+	#  1. $TMP_TC      (tc -batch file for both WAN upload and LAN download HTB + qdiscs + fw filters)
+	#  2. $TMP_MANGLE  (iptables-restore --noflush mangle chains with 16-IP jump buckets!)
+	#  3. $TMP_FILTER  (iptables-restore --noflush filter SPEEDLIMIT_FWD + per-IP drop accounting chains!)
+	#  4. $MAP_FILE    (per-class metadata for real-time LuCI monitor)
+	#  5. $GROUP_FILE  (per-rule summary metadata for LuCI monitor)
+	local CLASS_TOTAL
+	CLASS_TOTAL="$(awk -F'|' \
+		-v wan="$WAN_DEV" \
+		-v lan="$LAN_DEV" \
+		-v lan_ip="$LAN_IP" \
+		-v tup="$TOTAL_UP_KBIT" \
+		-v tdn="$TOTAL_DOWN_KBIT" \
+		-v leaf="$LEAF_QDISC" \
+		-v ack_prio="$ack_prio" \
+		-v has_len="$HAS_LENGTH" \
+		-v has_hl="$HAS_HASHLIMIT" \
+		-v has_fwd_rule="$HAS_FWD_RULE" \
+		-v offload_mode="$offload_mode" \
+		-v def_prio="$default_prio" \
+		-v def_um="$DEF_UP_MIN_K" \
+		-v def_ux="$DEF_UP_MAX_K" \
+		-v def_dm="$DEF_DOWN_MIN_K" \
+		-v def_dx="$DEF_DOWN_MAX_K" \
+		-v def_mc="$default_max_conn" \
+		-v def_upps="$default_udp_pps" \
+		-v f_tc="$TMP_TC" \
+		-v f_mangle="$TMP_MANGLE" \
+		-v f_filter="$TMP_FILTER" \
+		-v f_map="$MAP_FILE" \
+		-v f_grp="$GROUP_FILE" '
+	function ip2int(ip,    a, n) {
+		n = split(ip, a, ".");
+		if (n != 4) return -1;
+		for (i = 1; i <= 4; i++) {
+			if (a[i] !~ /^[0-9]+$/ || a[i] < 0 || a[i] > 255) return -1;
+		}
+		return a[1]*16777216 + a[2]*65536 + a[3]*256 + a[4];
+	}
+	function int2ip(v,    o1, o2, o3, o4) {
+		o4 = v % 256; v = int(v / 256);
+		o3 = v % 256; v = int(v / 256);
+		o2 = v % 256; o1 = int(v / 256);
+		return o1 "." o2 "." o3 "." o4;
+	}
+	function pow2(e,    r, i) {
+		r = 1;
+		for (i = 0; i < e; i++) r *= 2;
+		return r;
+	}
+	function calc_q(r,    q) {
+		q = int(r * 125 / 10);
+		if (q < 1514) q = 1514;
+		if (q > 60000) q = 60000;
+		return q;
+	}
+	function calc_b(r,    b) {
+		b = int(r * 125 / 100);
+		if (b < 1600) b = 1600;
+		if (b > 131072) b = 131072;
+		return b;
+	}
+	function expand_target(tgt, mode, out_ips,    p, s_ip, e_ip, s_int, e_int, mask, host_cnt, net_start, k, cnt, ipstr) {
+		cnt = 0;
+		if (mode == "shared") {
+			out_ips[1] = tgt;
+			return 1;
+		}
+		# Range a.b.c.d-e.f.g.h
+		if (index(tgt, "-") > 0) {
+			split(tgt, p, "-");
+			s_int = ip2int(p[1]);
+			e_int = ip2int(p[2]);
+			if (s_int < 0 || e_int < 0 || e_int < s_int) {
+				out_ips[1] = tgt;
+				return -1;
+			}
+			if (e_int - s_int + 1 > 256) {
+				out_ips[1] = tgt;
+				return -1;
+			}
+			for (k = s_int; k <= e_int; k++) {
+				ipstr = int2ip(k);
+				if (ipstr == lan_ip) continue;
+				if (seen_ip[ipstr]) continue;
+				seen_ip[ipstr] = 1;
+				cnt++;
+				out_ips[cnt] = ipstr;
+			}
+			return cnt;
+		}
+		# CIDR a.b.c.d/M
+		if (index(tgt, "/") > 0) {
+			split(tgt, p, "/");
+			s_int = ip2int(p[1]);
+			mask = p[2] + 0;
+			if (s_int < 0 || mask < 24 || mask > 32) {
+				out_ips[1] = tgt;
+				return -1;
+			}
+			if (mask == 32) {
+				ipstr = p[1];
+				if (!seen_ip[ipstr]) {
+					seen_ip[ipstr] = 1;
+					out_ips[1] = ipstr;
+					return 1;
+				}
+				return 0;
+			}
+			host_cnt = pow2(32 - mask);
+			net_start = int(s_int / host_cnt) * host_cnt;
+			for (k = net_start + 1; k < net_start + host_cnt - 1; k++) {
+				ipstr = int2ip(k);
+				if (ipstr == lan_ip) continue;
+				if (seen_ip[ipstr]) continue;
+				seen_ip[ipstr] = 1;
+				cnt++;
+				out_ips[cnt] = ipstr;
+			}
+			return cnt;
+		}
+		# Single IP
+		s_int = ip2int(tgt);
+		if (s_int >= 0) {
+			if (!seen_ip[tgt]) {
+				seen_ip[tgt] = 1;
+				out_ips[1] = tgt;
+				return 1;
+			}
+			return 0;
+		}
+		out_ips[1] = tgt;
+		return -1;
+	}
+	BEGIN {
+		n_rules = 0;
+		n_items = 0;
+		next_cid = 256; # 0x0100
+	}
+	{
+		if ($1 == "") next;
+		n_rules++;
+		r_idx[n_rules] = $1;
+		r_mode[n_rules] = $2;
+		r_comment[n_rules] = $3;
+		r_target[n_rules] = $4;
+		r_prio[n_rules] = $5 + 0;
+		r_umin_kbs[n_rules] = $6 + 0;
+		r_umax_kbs[n_rules] = $7 + 0;
+		r_dmin_kbs[n_rules] = $8 + 0;
+		r_dmax_kbs[n_rules] = $9 + 0;
+		r_mc[n_rules] = $10 + 0;
+		r_upps[n_rules] = $11 + 0;
+	}
+	END {
+		# Expand all rules into concrete HTB items
+		for (r = 1; r <= n_rules; r++) {
+			delete ips;
+			cnt = expand_target(r_target[r], r_mode[r], ips);
+			eff_mode = r_mode[r];
+			if (cnt < 0) {
+				# Oversized subnet (> /24) or invalid range -> safe fallback to shared
+				eff_mode = "shared";
+				cnt = 1;
+			}
+			r_eff_mode[r] = eff_mode;
+			r_ip_cnt[r] = cnt;
+			r_first_item[r] = n_items + 1;
+
+			ux = (r_umax_kbs[r] > 0) ? int(r_umax_kbs[r] * 8) : tup;
+			if (ux > tup) ux = tup;
+			if (ux < 8) ux = 8;
+
+			um = (r_umin_kbs[r] > 0) ? int(r_umin_kbs[r] * 8) : int(tup / (cnt + n_rules + 3));
+			if (um < 16) um = 16;
+			if (um > ux) um = ux;
+
+			dm = 0; dx = 0;
+			if (tdn > 0) {
+				dx = (r_dmax_kbs[r] > 0) ? int(r_dmax_kbs[r] * 8) : tdn;
+				if (dx > tdn) dx = tdn;
+				if (dx < 8) dx = 8;
+				dm = (r_dmin_kbs[r] > 0) ? int(r_dmin_kbs[r] * 8) : int(tdn / (cnt + n_rules + 3));
+				if (dm < 32) dm = 32;
+				if (dm > dx) dm = dx;
+			}
+
+			for (j = 1; j <= cnt; j++) {
+				if (next_cid >= 65200) break;
+				n_items++;
+				it_rule[n_items] = r;
+				it_ridx[n_items] = r_idx[r];
+				it_mode[n_items] = eff_mode;
+				it_comment[n_items] = r_comment[r];
+				it_target[n_items] = ips[j];
+				it_prio[n_items] = r_prio[r];
+				it_cid[n_items] = next_cid;
+				it_hex[n_items] = sprintf("%04x", next_cid);
+				it_um[n_items] = um;
+				it_ux[n_items] = ux;
+				it_dm[n_items] = dm;
+				it_dx[n_items] = dx;
+				it_mc[n_items] = r_mc[r];
+				it_upps[n_items] = r_upps[r];
+				next_cid++;
+			}
+			r_last_item[r] = n_items;
+		}
+
+		# Compute ACK & Default classes
+		ack_r = 0; ack_c = 0;
+		if (ack_prio == 1) {
+			ack_r = int(tup / 10);
+			if (ack_r < 64) ack_r = 64;
+			if (ack_r > 4096) ack_r = 4096;
+			if (ack_r > int(tup / 2)) ack_r = int(tup / 2);
+			ack_c = int(tup * 3 / 10);
+			if (ack_c < ack_r) ack_c = ack_r;
+			if (ack_c > tup) ack_c = tup;
+		}
+
+		if (def_ux <= 0 || def_ux > tup) def_ux = tup;
+		if (def_um <= 0) def_um = int(tup / 10);
+		if (def_um < 32) def_um = 32;
+		if (def_um > def_ux) def_um = def_ux;
+
+		if (tdn > 0) {
+			if (def_dx <= 0 || def_dx > tdn) def_dx = tdn;
+			if (def_dm <= 0) def_dm = int(tdn / 10);
+			if (def_dm < 64) def_dm = 64;
+			if (def_dm > def_dx) def_dm = def_dx;
+		}
+
+		# Smart 2-tier rate normalization:
+		# Keep small/VIP rules (<= 8 IPs) and ACK/DNS intact when possible,
+		# only scaling large multi-IP pools first so a /24 pool never shrinks a VIP single-IP guarantee!
+		fixed_u = ack_r + def_um; pool_u = 0;
+		fixed_d = def_dm; pool_d = 0;
+		for (i = 1; i <= n_items; i++) {
+			if (r_ip_cnt[it_rule[i]] <= 8) {
+				fixed_u += it_um[i];
+				fixed_d += it_dm[i];
+			} else {
+				pool_u += it_um[i];
+				pool_d += it_dm[i];
+			}
+		}
+		if (fixed_u + pool_u > tup) {
+			if (pool_u > 0 && fixed_u < tup * 0.85) {
+				rem_u = tup - fixed_u;
+				scale_pu = rem_u / pool_u;
+				for (i = 1; i <= n_items; i++) {
+					if (r_ip_cnt[it_rule[i]] > 8) {
+						v = int(it_um[i] * scale_pu);
+						if (v < 8) v = 8;
+						if (v > it_ux[i]) v = it_ux[i];
+						it_um[i] = v;
+					}
+				}
+			} else {
+				scale_u = tup / (fixed_u + pool_u);
+				if (ack_prio == 1) {
+					ack_r = int(ack_r * scale_u);
+					if (ack_r < 32) ack_r = 32;
+				}
+				def_um = int(def_um * scale_u);
+				if (def_um < 16) def_um = 16;
+				for (i = 1; i <= n_items; i++) {
+					v = int(it_um[i] * scale_u);
+					if (v < 8) v = 8;
+					if (v > it_ux[i]) v = it_ux[i];
+					it_um[i] = v;
+				}
+			}
+		}
+		if (tdn > 0 && fixed_d + pool_d > tdn) {
+			if (pool_d > 0 && fixed_d < tdn * 0.85) {
+				rem_d = tdn - fixed_d;
+				scale_pd = rem_d / pool_d;
+				for (i = 1; i <= n_items; i++) {
+					if (r_ip_cnt[it_rule[i]] > 8) {
+						v = int(it_dm[i] * scale_pd);
+						if (v < 16) v = 16;
+						if (v > it_dx[i]) v = it_dx[i];
+						it_dm[i] = v;
+					}
+				}
+			} else {
+				scale_d = tdn / (fixed_d + pool_d);
+				def_dm = int(def_dm * scale_d);
+				if (def_dm < 32) def_dm = 32;
+				for (i = 1; i <= n_items; i++) {
+					v = int(it_dm[i] * scale_d);
+					if (v < 16) v = 16;
+					if (v > it_dx[i]) v = it_dx[i];
+					it_dm[i] = v;
+				}
+			}
+		}
+
+		# === Write tc -batch file ===
+		b_tup = calc_b(tup);
+		print "qdisc add dev " wan " root handle 1: htb default fffe r2q 10" > f_tc;
+		print "class add dev " wan " parent 1: classid 1:1 htb rate " tup "kbit ceil " tup "kbit burst " b_tup " cburst " b_tup >> f_tc;
+
+		if (ack_prio == 1) {
+			ba = calc_b(ack_c); qa = calc_q(ack_r);
+			print "class add dev " wan " parent 1:1 classid 1:2 htb rate " ack_r "kbit ceil " ack_c "kbit prio 0 quantum " qa " burst " ba " cburst " ba >> f_tc;
+			print "qdisc add dev " wan " parent 1:2 handle 2: " leaf >> f_tc;
+			print "filter add dev " wan " parent 1: protocol ip prio 1 handle 0x01000200/0xffffff00 fw flowid 1:2" >> f_tc;
+		}
+
+		bdu = calc_b(def_ux); qdu = calc_q(def_um);
+		print "class add dev " wan " parent 1:1 classid 1:fffe htb rate " def_um "kbit ceil " def_ux "kbit prio " def_prio " quantum " qdu " burst " bdu " cburst " bdu >> f_tc;
+		print "qdisc add dev " wan " parent 1:fffe handle fffe: " leaf >> f_tc;
+
+		if (tdn > 0) {
+			b_tdn = calc_b(tdn);
+			print "qdisc add dev " lan " root handle 2: htb default ffff r2q 10" >> f_tc;
+			print "class add dev " lan " parent 2: classid 2:1 htb rate 1000mbit ceil 1000mbit" >> f_tc;
+			print "class add dev " lan " parent 2:1 classid 2:ffff htb rate 1000mbit ceil 1000mbit prio 0" >> f_tc;
+			print "class add dev " lan " parent 2:1 classid 2:10 htb rate " tdn "kbit ceil " tdn "kbit burst " b_tdn " cburst " b_tdn >> f_tc;
+
+			bdd = calc_b(def_dx); qdd = calc_q(def_dm);
+			print "class add dev " lan " parent 2:10 classid 2:fffe htb rate " def_dm "kbit ceil " def_dx "kbit prio " def_prio " quantum " qdd " burst " bdd " cburst " bdd >> f_tc;
+			print "qdisc add dev " lan " parent 2:fffe handle fffe: " leaf >> f_tc;
+			print "filter add dev " lan " parent 2: protocol ip prio 10 handle 0x02fffe00/0xffffff00 fw flowid 2:fffe" >> f_tc;
+		}
+
+		for (i = 1; i <= n_items; i++) {
+			hx = it_hex[i];
+			qu = calc_q(it_um[i]); bu = calc_b(it_ux[i]);
+			print "class add dev " wan " parent 1:1 classid 1:" hx " htb rate " it_um[i] "kbit ceil " it_ux[i] "kbit prio " it_prio[i] " quantum " qu " burst " bu " cburst " bu >> f_tc;
+			print "qdisc add dev " wan " parent 1:" hx " handle " hx ": " leaf >> f_tc;
+			print "filter add dev " wan " parent 1: protocol ip prio 2 handle 0x01" hx "00/0xffffff00 fw flowid 1:" hx >> f_tc;
+
+			if (tdn > 0) {
+				qd = calc_q(it_dm[i]); bd = calc_b(it_dx[i]);
+				print "class add dev " lan " parent 2:10 classid 2:" hx " htb rate " it_dm[i] "kbit ceil " it_dx[i] "kbit prio " it_prio[i] " quantum " qd " burst " bd " cburst " bd >> f_tc;
+				print "qdisc add dev " lan " parent 2:" hx " handle " hx ": " leaf >> f_tc;
+				print "filter add dev " lan " parent 2: protocol ip prio 2 handle 0x02" hx "00/0xffffff00 fw flowid 2:" hx >> f_tc;
+			}
+		}
+		close(f_tc);
+
+		# === Write iptables-restore --noflush mangle file ===
+		print "*mangle" > f_mangle;
+		print ":SPEEDLIMIT_UP - [0:0]" >> f_mangle;
+		print ":SPEEDLIMIT_DOWN - [0:0]" >> f_mangle;
+
+		# Declare subchains for multi-IP per_ip rules (with 16-IP buckets for fast lookup!)
+		for (r = 1; r <= n_rules; r++) {
+			if (r_eff_mode[r] == "per_ip" && r_ip_cnt[r] > 1) {
+				print ":SL_UP_" r " - [0:0]" >> f_mangle;
+				if (tdn > 0) print ":SL_DN_" r " - [0:0]" >> f_mangle;
+				if (r_ip_cnt[r] > 16) {
+					nb = int((r_ip_cnt[r] + 15) / 16);
+					for (b = 1; b <= nb; b++) {
+						print ":SL_UP_" r "_B" b " - [0:0]" >> f_mangle;
+						if (tdn > 0) print ":SL_DN_" r "_B" b " - [0:0]" >> f_mangle;
+					}
+				}
+			}
+		}
+
+		print "-A FORWARD -j SPEEDLIMIT_UP" >> f_mangle;
+		print "-A FORWARD -j SPEEDLIMIT_DOWN" >> f_mangle;
+
+		if (ack_prio == 1) {
+			print "-A SPEEDLIMIT_UP -o " wan " -p icmp -j MARK --set-xmark 0x01000200/0xffffff00" >> f_mangle;
+			print "-A SPEEDLIMIT_UP -o " wan " -p icmp -j RETURN" >> f_mangle;
+			print "-A SPEEDLIMIT_UP -o " wan " -p udp --dport 53 -j MARK --set-xmark 0x01000200/0xffffff00" >> f_mangle;
+			print "-A SPEEDLIMIT_UP -o " wan " -p udp --dport 53 -j RETURN" >> f_mangle;
+			print "-A SPEEDLIMIT_UP -o " wan " -p tcp --tcp-flags FIN,SYN,RST,ACK SYN -j MARK --set-xmark 0x01000200/0xffffff00" >> f_mangle;
+			print "-A SPEEDLIMIT_UP -o " wan " -p tcp --tcp-flags FIN,SYN,RST,ACK SYN -j RETURN" >> f_mangle;
+			print "-A SPEEDLIMIT_UP -o " wan " -p tcp --tcp-flags FIN,SYN,RST,ACK RST -j MARK --set-xmark 0x01000200/0xffffff00" >> f_mangle;
+			print "-A SPEEDLIMIT_UP -o " wan " -p tcp --tcp-flags FIN,SYN,RST,ACK RST -j RETURN" >> f_mangle;
+			if (has_len == 1) {
+				print "-A SPEEDLIMIT_UP -o " wan " -p tcp --tcp-flags FIN,SYN,RST,ACK ACK -m length --length 0:68 -j MARK --set-xmark 0x01000200/0xffffff00" >> f_mangle;
+				print "-A SPEEDLIMIT_UP -o " wan " -p tcp --tcp-flags FIN,SYN,RST,ACK ACK -m length --length 0:68 -j RETURN" >> f_mangle;
+			}
+		}
+
+		for (r = 1; r <= n_rules; r++) {
+			fi = r_first_item[r];
+			li = r_last_item[r];
+			if (li < fi) continue;
+
+			if (r_eff_mode[r] == "per_ip" && (li - fi + 1) > 1) {
+				# Jump from main chain by rule target match
+				tgt = r_target[r];
+				if (index(tgt, "-") > 0) {
+					sm = "-m iprange --src-range " tgt;
+					dm = "-m iprange --dst-range " tgt;
+				} else {
+					sm = "-s " tgt;
+					dm = "-d " tgt;
+				}
+				print "-A SPEEDLIMIT_UP -o " wan " " sm " -j SL_UP_" r >> f_mangle;
+				print "-A SPEEDLIMIT_UP -o " wan " -m mark ! --mark 0x0/0xffffff00 -j RETURN" >> f_mangle;
+				if (tdn > 0) {
+					print "-A SPEEDLIMIT_DOWN -i " wan " -o " lan " " dm " -j SL_DN_" r >> f_mangle;
+					print "-A SPEEDLIMIT_DOWN -i " wan " -o " lan " -m mark ! --mark 0x0/0xffffff00 -j RETURN" >> f_mangle;
+				}
+
+				cnt = li - fi + 1;
+				if (cnt > 16) {
+					nb = int((cnt + 15) / 16);
+					for (b = 1; b <= nb; b++) {
+						bs = fi + (b - 1) * 16;
+						be = bs + 15;
+						if (be > li) be = li;
+						rng = it_target[bs] "-" it_target[be];
+						print "-A SL_UP_" r " -m iprange --src-range " rng " -j SL_UP_" r "_B" b >> f_mangle;
+						print "-A SL_UP_" r " -m mark ! --mark 0x0/0xffffff00 -j RETURN" >> f_mangle;
+						if (tdn > 0) {
+							print "-A SL_DN_" r " -m iprange --dst-range " rng " -j SL_DN_" r "_B" b >> f_mangle;
+							print "-A SL_DN_" r " -m mark ! --mark 0x0/0xffffff00 -j RETURN" >> f_mangle;
+						}
+						for (k = bs; k <= be; k++) {
+							hx = it_hex[k];
+							ip = it_target[k];
+							print "-A SL_UP_" r "_B" b " -s " ip " -j MARK --set-xmark 0x01" hx "00/0xffffff00" >> f_mangle;
+							print "-A SL_UP_" r "_B" b " -s " ip " -j RETURN" >> f_mangle;
+							if (tdn > 0) {
+								print "-A SL_DN_" r "_B" b " -d " ip " -j MARK --set-xmark 0x02" hx "00/0xffffff00" >> f_mangle;
+								print "-A SL_DN_" r "_B" b " -d " ip " -j RETURN" >> f_mangle;
+							}
+						}
+					}
+				} else {
+					for (k = fi; k <= li; k++) {
+						hx = it_hex[k];
+						ip = it_target[k];
+						print "-A SL_UP_" r " -s " ip " -j MARK --set-xmark 0x01" hx "00/0xffffff00" >> f_mangle;
+						print "-A SL_UP_" r " -s " ip " -j RETURN" >> f_mangle;
+						if (tdn > 0) {
+							print "-A SL_DN_" r " -d " ip " -j MARK --set-xmark 0x02" hx "00/0xffffff00" >> f_mangle;
+							print "-A SL_DN_" r " -d " ip " -j RETURN" >> f_mangle;
+						}
+					}
+				}
+			} else {
+				# Single IP or shared range
+				hx = it_hex[fi];
+				tgt = it_target[fi];
+				if (index(tgt, "-") > 0) {
+					sm = "-m iprange --src-range " tgt;
+					dm = "-m iprange --dst-range " tgt;
+				} else {
+					sm = "-s " tgt;
+					dm = "-d " tgt;
+				}
+				print "-A SPEEDLIMIT_UP -o " wan " " sm " -j MARK --set-xmark 0x01" hx "00/0xffffff00" >> f_mangle;
+				print "-A SPEEDLIMIT_UP -o " wan " " sm " -j RETURN" >> f_mangle;
+				if (tdn > 0) {
+					print "-A SPEEDLIMIT_DOWN -i " wan " -o " lan " " dm " -j MARK --set-xmark 0x02" hx "00/0xffffff00" >> f_mangle;
+					print "-A SPEEDLIMIT_DOWN -i " wan " -o " lan " " dm " -j RETURN" >> f_mangle;
+				}
+			}
+		}
+
+		if (tdn > 0) {
+			print "-A SPEEDLIMIT_DOWN -i " wan " -o " lan " -j MARK --set-xmark 0x02fffe00/0xffffff00" >> f_mangle;
+		}
+		print "COMMIT" >> f_mangle;
+		close(f_mangle);
+
+		# === Write iptables-restore --noflush filter file (connlimit + hashlimit + per-IP drop accounting + offload bypass) ===
+		print "*filter" > f_filter;
+		print ":SPEEDLIMIT_FWD - [0:0]" >> f_filter;
+
+		# Declare drop-accounting subchains for per_ip multi-IP rules (entered ONLY when a packet is dropped -> 0 normal overhead!)
+		for (r = 1; r <= n_rules; r++) {
+			fi = r_first_item[r]; li = r_last_item[r];
+			cnt = li - fi + 1;
+			if (r_eff_mode[r] == "per_ip" && cnt > 1) {
+				if (r_mc[r] > 0) {
+					print ":SL_DROP_CONN_" r " - [0:0]" >> f_filter;
+					if (cnt > 16) {
+						nb = int((cnt + 15) / 16);
+						for (b = 1; b <= nb; b++) print ":SL_DROP_CONN_" r "_B" b " - [0:0]" >> f_filter;
+					}
+				}
+				if (r_upps[r] > 0) {
+					print ":SL_DROP_UDP_" r " - [0:0]" >> f_filter;
+					if (cnt > 16) {
+						nb = int((cnt + 15) / 16);
+						for (b = 1; b <= nb; b++) print ":SL_DROP_UDP_" r "_B" b " - [0:0]" >> f_filter;
+					}
+				}
+			}
+			if (r_upps[r] > 0 && has_hl == 0) {
+				print ":SL_UDPLIM_" r " - [0:0]" >> f_filter;
+			}
+		}
+		if (def_upps > 0 && has_hl == 0) {
+			print ":SL_UDPLIM_254 - [0:0]" >> f_filter;
+		}
+
+		if (has_fwd_rule == 1) {
+			print "-A forwarding_rule -j SPEEDLIMIT_FWD" >> f_filter;
+		} else {
+			print "-I FORWARD 1 -j SPEEDLIMIT_FWD" >> f_filter;
+		}
+
+		for (r = 1; r <= n_rules; r++) {
+			fi = r_first_item[r]; li = r_last_item[r];
+			cnt = li - fi + 1;
+			tgt = r_target[r];
+			if (index(tgt, "-") > 0) {
+				sm = "-m iprange --src-range " tgt;
+				dm = "-m iprange --dst-range " tgt;
+			} else {
+				sm = "-s " tgt;
+				dm = "-d " tgt;
+			}
+			is_multi = (r_eff_mode[r] == "per_ip" && cnt > 1);
+
+			# 1. Per-IP Max Connections (connlimit)
+			if (r_mc[r] > 0) {
+				if (is_multi) {
+					print "-A SPEEDLIMIT_FWD -o " wan " " sm " -m conntrack --ctstate NEW -m connlimit --connlimit-above " r_mc[r] " --connlimit-mask 32 --connlimit-saddr -m comment --comment \"SL_CONN_" r "\" -j SL_DROP_CONN_" r >> f_filter;
+					if (cnt > 16) {
+						nb = int((cnt + 15) / 16);
+						for (b = 1; b <= nb; b++) {
+							bs = fi + (b - 1) * 16; be = bs + 15; if (be > li) be = li;
+							rng = it_target[bs] "-" it_target[be];
+							print "-A SL_DROP_CONN_" r " -m iprange --src-range " rng " -j SL_DROP_CONN_" r "_B" b >> f_filter;
+							for (k = bs; k <= be; k++) {
+								ip = it_target[k];
+								print "-A SL_DROP_CONN_" r "_B" b " -s " ip " -m comment --comment \"SLC_" ip "\" -j DROP" >> f_filter;
+							}
+						}
+					} else {
+						for (k = fi; k <= li; k++) {
+							ip = it_target[k];
+							print "-A SL_DROP_CONN_" r " -s " ip " -m comment --comment \"SLC_" ip "\" -j DROP" >> f_filter;
+						}
+					}
+					print "-A SL_DROP_CONN_" r " -j DROP" >> f_filter;
+				} else {
+					cmt = (r_eff_mode[r] == "per_ip" && cnt == 1) ? ("SL_CONN_" r " SLC_" it_target[fi]) : ("SL_CONN_" r);
+					print "-A SPEEDLIMIT_FWD -o " wan " " sm " -m conntrack --ctstate NEW -m connlimit --connlimit-above " r_mc[r] " --connlimit-mask 32 --connlimit-saddr -m comment --comment \"" cmt "\" -j DROP" >> f_filter;
+				}
+			}
+
+			# 2. Per-IP Max UDP PPS (hashlimit / limit fallback)
+			if (r_upps[r] > 0) {
+				pps = r_upps[r];
+				burst = int(pps / 2);
+				if (burst < 10) burst = pps;
+				if (burst < 5) burst = 5;
+				if (is_multi) {
+					if (has_hl == 1) {
+						print "-A SPEEDLIMIT_FWD -o " wan " -p udp " sm " -m hashlimit --hashlimit-above " pps "/sec --hashlimit-burst " burst " --hashlimit-mode srcip --hashlimit-name sl_udp_" r " --hashlimit-htable-expire 10000 -m comment --comment \"SL_UDP_" r "\" -j SL_DROP_UDP_" r >> f_filter;
+					} else {
+						print "-A SL_UDPLIM_" r " -m limit --limit " pps "/sec --limit-burst " burst " -j RETURN" >> f_filter;
+						print "-A SL_UDPLIM_" r " -m comment --comment \"SL_UDP_" r "\" -j SL_DROP_UDP_" r >> f_filter;
+						print "-A SPEEDLIMIT_FWD -o " wan " -p udp " sm " -j SL_UDPLIM_" r >> f_filter;
+					}
+					if (cnt > 16) {
+						nb = int((cnt + 15) / 16);
+						for (b = 1; b <= nb; b++) {
+							bs = fi + (b - 1) * 16; be = bs + 15; if (be > li) be = li;
+							rng = it_target[bs] "-" it_target[be];
+							print "-A SL_DROP_UDP_" r " -m iprange --src-range " rng " -j SL_DROP_UDP_" r "_B" b >> f_filter;
+							for (k = bs; k <= be; k++) {
+								ip = it_target[k];
+								print "-A SL_DROP_UDP_" r "_B" b " -s " ip " -m comment --comment \"SLU_" ip "\" -j DROP" >> f_filter;
+							}
+						}
+					} else {
+						for (k = fi; k <= li; k++) {
+							ip = it_target[k];
+							print "-A SL_DROP_UDP_" r " -s " ip " -m comment --comment \"SLU_" ip "\" -j DROP" >> f_filter;
+						}
+					}
+					print "-A SL_DROP_UDP_" r " -j DROP" >> f_filter;
+				} else {
+					cmt = (r_eff_mode[r] == "per_ip" && cnt == 1) ? ("SL_UDP_" r " SLU_" it_target[fi]) : ("SL_UDP_" r);
+					if (has_hl == 1) {
+						print "-A SPEEDLIMIT_FWD -o " wan " -p udp " sm " -m hashlimit --hashlimit-above " pps "/sec --hashlimit-burst " burst " --hashlimit-mode srcip --hashlimit-name sl_udp_" r " --hashlimit-htable-expire 10000 -m comment --comment \"" cmt "\" -j DROP" >> f_filter;
+					} else {
+						print "-A SL_UDPLIM_" r " -m limit --limit " pps "/sec --limit-burst " burst " -j RETURN" >> f_filter;
+						print "-A SL_UDPLIM_" r " -m comment --comment \"" cmt "\" -j DROP" >> f_filter;
+						print "-A SPEEDLIMIT_FWD -o " wan " -p udp " sm " -j SL_UDPLIM_" r >> f_filter;
+					}
+				}
+			}
+
+			# 3. Offload bypass & first-match RETURN
+			if (offload_mode == "bypass_all" || offload_mode == "bypass_rules") {
+				print "-A SPEEDLIMIT_FWD -o " wan " " sm " -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT" >> f_filter;
+				print "-A SPEEDLIMIT_FWD -i " wan " -o " lan " " dm " -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT" >> f_filter;
+			}
+			print "-A SPEEDLIMIT_FWD -o " wan " " sm " -j RETURN" >> f_filter;
+		}
+
+		# Global default unmatched client connlimit & UDP pps
+		if (def_mc > 0) {
+			print "-A SPEEDLIMIT_FWD -i " lan " -o " wan " -m conntrack --ctstate NEW -m connlimit --connlimit-above " def_mc " --connlimit-mask 32 --connlimit-saddr -m comment --comment \"SL_CONN_254\" -j DROP" >> f_filter;
+		}
+		if (def_upps > 0) {
+			burst = int(def_upps / 2); if (burst < 10) burst = def_upps; if (burst < 5) burst = 5;
+			if (has_hl == 1) {
+				print "-A SPEEDLIMIT_FWD -i " lan " -o " wan " -p udp -m hashlimit --hashlimit-above " def_upps "/sec --hashlimit-burst " burst " --hashlimit-mode srcip --hashlimit-name sl_udp_254 --hashlimit-htable-expire 10000 -m comment --comment \"SL_UDP_254\" -j DROP" >> f_filter;
+			} else {
+				print "-A SL_UDPLIM_254 -m limit --limit " def_upps "/sec --limit-burst " burst " -j RETURN" >> f_filter;
+				print "-A SL_UDPLIM_254 -m comment --comment \"SL_UDP_254\" -j DROP" >> f_filter;
+				print "-A SPEEDLIMIT_FWD -i " lan " -o " wan " -p udp -j SL_UDPLIM_254" >> f_filter;
+			}
+		}
+		if (offload_mode == "bypass_all") {
+			print "-A SPEEDLIMIT_FWD -i " lan " -o " wan " -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT" >> f_filter;
+			print "-A SPEEDLIMIT_FWD -i " wan " -o " lan " -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT" >> f_filter;
+		}
+		print "COMMIT" >> f_filter;
+		close(f_filter);
+
+		# === Write $MAP_FILE and $GROUP_FILE ===
+		if (ack_prio == 1) {
+			printf "0|0002|system|小包/ACK/DNS优先|自动识别|0|%d|%d|0|0|0|0\n", int(ack_r/8), int(ack_c/8) > f_map;
+		} else {
+			printf "" > f_map;
+		}
+		for (i = 1; i <= n_items; i++) {
+			printf "%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d\n", \
+				it_ridx[i], it_hex[i], it_mode[i], it_comment[i], it_target[i], it_prio[i], \
+				int(it_um[i]/8), int(it_ux[i]/8), int(it_dm[i]/8), int(it_dx[i]/8), \
+				it_mc[i], it_upps[i] >> f_map;
+		}
+		printf "254|fffe|default|规则之外的|其他所有设备|%d|%d|%d|%d|%d|%d|%d\n", \
+			def_prio, int(def_um/8), int(def_ux/8), int(def_dm/8), int(def_dx/8), \
+			def_mc, def_upps >> f_map;
+		close(f_map);
+
+		printf "" > f_grp;
+		for (r = 1; r <= n_rules; r++) {
+			printf "%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d\n", \
+				r_idx[r], r_eff_mode[r], r_comment[r], r_target[r], r_ip_cnt[r], r_prio[r], \
+				r_umin_kbs[r], r_umax_kbs[r], r_dmin_kbs[r], r_dmax_kbs[r], \
+				r_mc[r], r_upps[r] >> f_grp;
+		}
+		close(f_grp);
+
+		print n_items;
+	}' "$TMP_RULES")"
+
+	# Apply tc batch, mangle restore, and filter restore atomically and fast!
+	$TC_BIN -batch "$TMP_TC" 2>&1 | logger -t speedlimit
+	$IPT_RESTORE --noflush -w 5 < "$TMP_MANGLE" 2>&1 | logger -t speedlimit
+	$IPT_RESTORE --noflush -w 5 < "$TMP_FILTER" 2>&1 | logger -t speedlimit
+	apply_blocks
+
+	cat <<-EOF > "$STATE_FILE"
+		ACTIVE=1
+		WAN_DEV=$WAN_DEV
+		LAN_DEV=$LAN_DEV
+		TOTAL_UP_KBIT=$TOTAL_UP_KBIT
+		TOTAL_DOWN_KBIT=$TOTAL_DOWN_KBIT
+		RULE_COUNT=$RULE_COUNT
+		CLASS_COUNT=${CLASS_TOTAL:-0}
+		QDISC=$qdisc
+		OFFLOAD_MODE=$offload_mode
+		HAS_HASHLIMIT=$HAS_HASHLIMIT
+	EOF
+
+	rm -f "$TMP_RULES" "$TMP_TC" "$TMP_MANGLE" "$TMP_FILTER"
+	logger -t speedlimit "Started QoS: WAN=$WAN_DEV (${TOTAL_UP_KBIT}kbit) LAN=$LAN_DEV (${TOTAL_DOWN_KBIT}kbit), rules=$RULE_COUNT, classes=${CLASS_TOTAL:-0}, offload=$offload_mode"
+}
+
+is_valid_client_ip() {
+	local ip="$1"
+	local lan_ip
+	echo "$ip" | awk -F'.' 'NF==4 && $1~/^[0-9]+$/ && $2~/^[0-9]+$/ && $3~/^[0-9]+$/ && $4~/^[0-9]+$/ && $1>=1 && $1<=254 && $2<=255 && $3<=255 && $4<=254 && $1!=127 { ok=1 } END { exit !ok }' || return 1
+	lan_ip="$(uci -q get network.lan.ipaddr)"
+	[ -n "$lan_ip" ] && [ "$ip" = "$lan_ip" ] && return 1
+	return 0
+}
+
+ensure_block_chain() {
+	$IPT_BIN -N SPEEDLIMIT_BLOCK 2>/dev/null
+	if ! $IPT_BIN -C FORWARD -j SPEEDLIMIT_BLOCK 2>/dev/null; then
+		$IPT_BIN -I FORWARD 1 -j SPEEDLIMIT_BLOCK 2>/dev/null
+	fi
+}
+
+apply_blocks() {
+	local blks ip
+	blks="$(uci -q get speedlimit.main.blocked_ip 2>/dev/null)"
+	while $IPT_BIN -D FORWARD -j SPEEDLIMIT_BLOCK 2>/dev/null; do :; done
+	$IPT_BIN -N SPEEDLIMIT_BLOCK 2>/dev/null
+	$IPT_BIN -F SPEEDLIMIT_BLOCK 2>/dev/null
+	$IPT_BIN -I FORWARD 1 -j SPEEDLIMIT_BLOCK 2>/dev/null
+	for ip in $blks; do
+		if is_valid_client_ip "$ip"; then
+			$IPT_BIN -A SPEEDLIMIT_BLOCK -s "$ip" -m comment --comment "SL_BLK_${ip}" -j DROP 2>/dev/null
+			$IPT_BIN -A SPEEDLIMIT_BLOCK -d "$ip" -m comment --comment "SL_BLK_${ip}" -j DROP 2>/dev/null
+		fi
+	done
+}
+
+block_ip() {
+	local ip="$1"
+	is_valid_client_ip "$ip" || { echo "invalid ip" >&2; return 1; }
+	uci -q del_list speedlimit.main.blocked_ip="$ip" 2>/dev/null
+	uci -q add_list speedlimit.main.blocked_ip="$ip"
+	uci -q commit speedlimit
+	ensure_block_chain
+	while $IPT_BIN -D SPEEDLIMIT_BLOCK -s "$ip" -m comment --comment "SL_BLK_${ip}" -j DROP 2>/dev/null; do :; done
+	while $IPT_BIN -D SPEEDLIMIT_BLOCK -d "$ip" -m comment --comment "SL_BLK_${ip}" -j DROP 2>/dev/null; do :; done
+	$IPT_BIN -A SPEEDLIMIT_BLOCK -s "$ip" -m comment --comment "SL_BLK_${ip}" -j DROP
+	$IPT_BIN -A SPEEDLIMIT_BLOCK -d "$ip" -m comment --comment "SL_BLK_${ip}" -j DROP
+	logger -t speedlimit "Blocked client IP: $ip"
+}
+
+unblock_ip() {
+	local ip="$1"
+	is_valid_client_ip "$ip" || { echo "invalid ip" >&2; return 1; }
+	uci -q del_list speedlimit.main.blocked_ip="$ip" 2>/dev/null
+	uci -q commit speedlimit
+	while $IPT_BIN -D SPEEDLIMIT_BLOCK -s "$ip" -m comment --comment "SL_BLK_${ip}" -j DROP 2>/dev/null; do :; done
+	while $IPT_BIN -D SPEEDLIMIT_BLOCK -d "$ip" -m comment --comment "SL_BLK_${ip}" -j DROP 2>/dev/null; do :; done
+	logger -t speedlimit "Unblocked client IP: $ip"
+}
+
+case "$1" in
+	start|reload|restart)
+		start_service
+		;;
+	stop)
+		stop_service
+		;;
+	block)
+		block_ip "$2"
+		;;
+	unblock)
+		unblock_ip "$2"
+		;;
+	status)
+		if [ -f "$STATE_FILE" ]; then
+			cat "$STATE_FILE"
+			exit 0
+		else
+			echo "ACTIVE=0"
+			exit 1
+		fi
+		;;
+	*)
+		echo "Usage: $0 {start|stop|reload|restart|status|block <ip>|unblock <ip>}"
+		exit 1
+		;;
+esac

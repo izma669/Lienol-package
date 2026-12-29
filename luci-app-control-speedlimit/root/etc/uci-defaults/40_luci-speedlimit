@@ -1,0 +1,18 @@
+#!/bin/sh
+
+uci -q batch <<-EOF >/dev/null
+	delete ucitrack.@speedlimit[-1]
+	add ucitrack speedlimit
+	set ucitrack.@speedlimit[-1].init=speedlimit
+	commit ucitrack
+
+	delete firewall.speedlimit
+	set firewall.speedlimit=include
+	set firewall.speedlimit.type=script
+	set firewall.speedlimit.path=/etc/speedlimit.include
+	set firewall.speedlimit.reload=1
+	commit firewall
+EOF
+
+rm -f /tmp/luci-indexcache
+exit 0

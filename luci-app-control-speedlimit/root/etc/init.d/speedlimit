@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+
+START=99
+STOP=10
+
+start() {
+	/usr/bin/speedlimit-ctl start
+}
+
+stop() {
+	/usr/bin/speedlimit-ctl stop
+}
+
+reload() {
+	/usr/bin/speedlimit-ctl reload
+}
+
+restart() {
+	/usr/bin/speedlimit-ctl reload
+}

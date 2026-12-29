@@ -1,0 +1,67 @@
+<style type="text/css">
+.sl-status-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 14px;
+	margin: 4px 0 12px 0;
+	border: 1px solid #d9e4f0;
+	border-radius: 4px;
+	background: #f8fbfe;
+	font-size: 13px;
+}
+.sl-badge {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 3px;
+	font-size: 12px;
+	font-weight: 600;
+}
+.sl-badge-green { background: #e6f6ec; color: #1a7f37; border: 1px solid #b7e4c7; }
+.sl-badge-red { background: #fdecec; color: #c92a2a; border: 1px solid #f5c2c7; }
+.sl-badge-blue { background: #e7f1ff; color: #0b5ed7; border: 1px solid #b6d4fe; }
+.sl-badge-yellow { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+.sl-badge-gray { background: #f1f3f5; color: #495057; border: 1px solid #dee2e6; }
+.sl-meta { color: #555; }
+</style>
+
+<script type="text/javascript">//<![CDATA[
+XHR.poll(3, '<%=url("admin", "control", "speedlimit", "status")%>', null,
+	function(x, d) {
+		var box = document.getElementById('sl_status_box');
+		if (!box || !d) return;
+		var html = '';
+		if (d.active) {
+			html += '<span class="sl-badge sl-badge-green">网速控制 运行中</span>';
+			html += '<span class="sl-meta">WAN: <strong>' + (d.wan_dev || '-') + '</strong></span>';
+			html += '<span class="sl-meta">总上行: <strong>' + (d.total_up_kbit / 1000).toFixed(1) + ' Mbps</strong></span>';
+			if (d.total_down_kbit > 0) {
+				html += '<span class="sl-meta">总下行: <strong>' + (d.total_down_kbit / 1000).toFixed(1) + ' Mbps</strong></span>';
+			} else {
+				html += '<span class="sl-meta">下行: <strong>不限</strong></span>';
+			}
+			html += '<span class="sl-badge sl-badge-blue">规则数: ' + (d.rule_count || 0) + ' / 独立通道: ' + (d.class_count || 0) + '</span>';
+			html += '<span class="sl-meta">队列算法: <span class="sl-badge sl-badge-gray">' + (d.qdisc || 'fq_codel') + '</span></span>';
+			if (d.has_hashlimit) {
+				html += '<span class="sl-badge sl-badge-green">hashlimit 精准UDP限包</span>';
+			}
+		} else {
+			html += '<span class="sl-badge sl-badge-red">网速控制 未运行</span>';
+			if (!d.has_tc) {
+				html += '<span class="sl-badge sl-badge-yellow">缺少 tc 工具</span>';
+			}
+		}
+		if (d.conntrack_max > 0) {
+			html += '<span class="sl-meta">系统总连接: <strong>' + d.conntrack_count + '</strong> / ' + d.conntrack_max + '</span>';
+		}
+		box.innerHTML = html;
+	}
+);
+//]]></script>
+
+<fieldset class="cbi-section">
+	<div id="sl_status_box" class="sl-status-bar">
+		<em><%:正在获取运行状态…%></em>
+	</div>
+</fieldset>
