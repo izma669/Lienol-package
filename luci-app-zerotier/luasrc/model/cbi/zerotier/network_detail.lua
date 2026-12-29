@@ -39,17 +39,17 @@ o.default = "1"
 o.rmempty = false
 
 o = s:option(Flag, "allow_global", translate("允许全局 IP/路由"),
-	translate("允许 ZeroTier 设置全局/公共/非私有范围的 IP 和路由。"))
+	translate("允许 ZeroTier 设置公网/非私有范围的 IP 和路由（中高风险：误配可能导致公网访问异常，普通内网穿透请保持关闭）。"))
 o.default = "0"
 o.rmempty = false
 
 o = s:option(Flag, "allow_default", translate("允许默认路由"),
-	translate("允许 ZeroTier 设置系统的默认路由。"))
+	translate("允许 ZeroTier 接管系统默认路由（高风险：若对端未做出口或离线会导致全网断网，普通内网穿透请保持关闭）。"))
 o.default = "0"
 o.rmempty = false
 
 o = s:option(Flag, "allow_dns", translate("允许 DNS"),
-	translate("允许 ZeroTier 设置 DNS 服务器。"))
+	translate("允许 ZeroTier 覆盖系统 DNS 服务器（高风险：对端无 DNS 服务或断连时会导致域名无法解析，通常请保持关闭）。"))
 o.default = "0"
 o.rmempty = false
 

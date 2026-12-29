@@ -50,6 +50,11 @@ o = s:option(Flag, "fw_allow_input", translate("允许入站流量"),
 o.default = "1"
 o.rmempty = false
 
+o = s:option(Flag, "protect_routes", translate("自动拦截冲突路由"),
+	translate("强烈推荐开启：自动检测并移除 ZeroTier 官网下发的与本机 WAN/LAN 网段或默认网关冲突的托管路由，防止形成路由环路或导致全网断网。"))
+o.default = "1"
+o.rmempty = false
+
 o = s:option(DummyValue, "_panel", translate("ZeroTier 管理中心"),
 	translate("创建或管理您的 ZeroTier 网络，并允许客户端接入。"))
 o.rawhtml = true
