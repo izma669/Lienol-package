@@ -130,9 +130,49 @@
 <script type="text/javascript">//<![CDATA[
 var slPaused = false;
 var slPrevBytes = {};
+var slPrevSmall = {};
 var slPrevTime = 0;
 var slIpDetailBase = '<%=url("admin", "status", "realtime", "ipspeed")%>';
 var slBlockUrl = '<%=url("admin", "control", "speedlimit", "block")%>';
+var slConntrackUrl = '<%=url("admin", "control", "speedlimit", "set_conntrack")%>';
+var slCurConntrackMax = 65535;
+
+function slEditConntrackMax() {
+	var cur = slCurConntrackMax || 65535;
+	var inp = window.prompt('请输入新的系统总连接数上限 (nf_conntrack_max，范围 1024 ~ 1048576)：', String(cur));
+	if (inp === null) return;
+	inp = inp.replace(/^\s+|\s+$/g, '');
+	var val = parseInt(inp, 10);
+	if (!/^\d+$/.test(inp) || isNaN(val) || val < 1024 || val > 1048576) {
+		alert('请输入有效整数（1024 ~ 1048576）');
+		return;
+	}
+	var x = new XMLHttpRequest();
+	x.open('POST', slConntrackUrl, true);
+	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+	x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+	x.onreadystatechange = function() {
+		if (x.readyState !== 4) return;
+		var ok = false, err = '修改失败';
+		if (x.status === 200) {
+			try {
+				var r = JSON.parse(x.responseText);
+				if (r && r.ok) {
+					ok = true;
+					slCurConntrackMax = r.conntrack_max || val;
+				} else if (r && r.error) {
+					err = r.error;
+				}
+			} catch(e) {}
+		}
+		if (ok) {
+			slFetchStats();
+		} else {
+			alert(err);
+		}
+	};
+	x.send('token=' + encodeURIComponent('<%=token%>') + '&value=' + encodeURIComponent(val));
+}
 
 function slToggleBlock(btn, ip, doBlock) {
 	if (!ip) return;
@@ -235,7 +275,10 @@ function renderStats(d) {
 	} else {
 		sh += '<span class="sl-badge sl-badge-red">未运行（请先在「规则配置」中启用）</span> &nbsp;|&nbsp; ';
 	}
-	sh += '系统总连接: <strong>' + (d.conntrack_count || 0) + '</strong> / ' + (d.conntrack_max || 0);
+	slCurConntrackMax = Number(d.conntrack_max) || slCurConntrackMax;
+	sh += '系统总连接: <strong>' + (d.conntrack_count || 0) + '</strong> / '
+		+ '<a href="#" onclick="slEditConntrackMax();return false;" class="sl-ip-link" title="点击修改系统最大连接数 (nf_conntrack_max)">'
+		+ '<strong>' + (d.conntrack_max || 0) + '</strong> <span style="font-size:11px;">[修改]</span></a>';
 	sum.innerHTML = sh;
 
 	// Rule groups overview
@@ -367,9 +410,10 @@ function renderStats(d) {
 	}
 
 	// Render dedicated System Built-in Queue section
+	var nextSmall = {};
 	if (d.active && sysRules.length > 0) {
 		var shtml = '<table class="table sl-table"><thead><tr>'
-			+ '<th>队列名称</th><th>匹配方式</th><th>优先级</th><th class="sl-num">实时上行</th><th class="sl-num">上行流量</th><th class="sl-num">队列丢包</th>'
+			+ '<th>队列名称</th><th>匹配方式</th><th>优先级</th><th class="sl-num">保障/上限</th><th class="sl-num">实时上行</th><th class="sl-num">上行流量</th><th class="sl-num">队列丢包</th>'
 			+ '</tr></thead><tbody>';
 		for (var si = 0; si < sysRules.length; si++) {
 			var sr = sysRules[si];
@@ -382,10 +426,13 @@ function renderStats(d) {
 			nextBytes[sk] = { up: sr.up_bytes, down: sr.down_bytes };
 			var sUpPct = (sr.up_max_kbs > 0) ? Math.min(100, Math.round(sUpKbs * 100 / sr.up_max_kbs)) : 0;
 			var sDrop = Number(sr.up_dropped) || 0;
+			var sQuota = (sr.up_min_kbs > 0 ? fmtQuota(sr.up_min_kbs) : '自动') + ' ~ '
+				+ (sr.up_max_kbs > 0 ? fmtQuota(sr.up_max_kbs) : '总带宽');
 			shtml += '<tr>';
 			shtml += '<td><strong>' + esc(sr.comment) + '</strong></td>';
-			shtml += '<td><code>' + esc(sr.target) + '</code></td>';
+			shtml += '<td><code>HTB 1:' + esc(sr.classid) + '</code> (Mark <code>0x01000200</code>)</td>';
 			shtml += '<td><span class="sl-badge sl-badge-blue">P' + sr.prio + '</span></td>';
+			shtml += '<td class="sl-num">' + sQuota + '</td>';
 			shtml += '<td class="sl-num"><div class="sl-bar-bg"><div class="sl-bar-fill-up" style="width:' + sUpPct + '%"></div></div>'
 				+ '<strong class="sl-spd">' + fmtSpeed(sUpKbs) + '</strong></td>';
 			shtml += '<td class="sl-num">' + fmtBytes(sr.up_bytes) + '</td>';
@@ -393,6 +440,42 @@ function renderStats(d) {
 			shtml += '</tr>';
 		}
 		shtml += '</tbody></table>';
+
+		var spList = d.small_pkt_rules || [];
+		if (spList.length > 0) {
+			var hasAck = false;
+			shtml += '<div style="font-size:12px;color:#555;margin:-8px 0 6px 2px;font-weight:600;">小包实时命中规则明细（iptables mangle SPEEDLIMIT_UP）</div>';
+			shtml += '<table class="table sl-table"><thead><tr>'
+				+ '<th>规则名称</th><th>匹配条件</th><th class="sl-num">实时包速率</th><th class="sl-num">实时上行</th><th class="sl-num">累计命中包数</th><th class="sl-num">累计流量</th>'
+				+ '</tr></thead><tbody>';
+			for (var pi = 0; pi < spList.length; pi++) {
+				var sp = spList[pi];
+				if (sp.id === 'ack') hasAck = true;
+				var pps = 0, spKbs = 0;
+				if (dt > 0 && slPrevSmall[sp.id]) {
+					var dp = sp.pkts - slPrevSmall[sp.id].pkts;
+					var db = sp.bytes - slPrevSmall[sp.id].bytes;
+					if (dp >= 0) pps = dp / dt;
+					if (db >= 0) spKbs = (db / 1024) / dt;
+				}
+				nextSmall[sp.id] = { pkts: sp.pkts, bytes: sp.bytes };
+				var ppsStr = pps >= 100 ? (Math.round(pps) + ' pps') : (pps.toFixed(1) + ' pps');
+				var activeCls = (pps > 0 || spKbs > 0) ? ' style="color:#0b5ed7;font-weight:700;"' : ' style="color:#888;"';
+				shtml += '<tr>';
+				shtml += '<td><strong>' + esc(sp.name) + '</strong></td>';
+				shtml += '<td><code>' + esc(sp.match) + '</code></td>';
+				shtml += '<td class="sl-num"><span' + activeCls + '>' + ppsStr + '</span></td>';
+				shtml += '<td class="sl-num"><span' + activeCls + '>' + fmtSpeed(spKbs) + '</span></td>';
+				shtml += '<td class="sl-num">' + sp.pkts + '</td>';
+				shtml += '<td class="sl-num">' + fmtBytes(sp.bytes) + '</td>';
+				shtml += '</tr>';
+			}
+			shtml += '</tbody></table>';
+			if (!hasAck) {
+				shtml += '<div style="font-size:12px;color:#888;margin:-10px 0 12px 2px;">注：当前系统未加载 <code>xt_length</code> 模块，已启用上述 ' + spList.length + ' 条优先规则（未启用 TCP 纯 ACK 0~68B 长度匹配）。</div>';
+			}
+		}
+
 		sysWrap.innerHTML = shtml;
 		sysSec.style.display = '';
 	} else {
@@ -401,6 +484,7 @@ function renderStats(d) {
 
 	if (d.active) {
 		slPrevBytes = nextBytes;
+		slPrevSmall = nextSmall;
 		slPrevTime = nowMs;
 	}
 

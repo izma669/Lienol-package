@@ -965,6 +965,28 @@ start_service() {
 	logger -t speedlimit "Started QoS: WAN=$WAN_DEV (${TOTAL_UP_KBIT}kbit) LAN=$LAN_DEV (${TOTAL_DOWN_KBIT}kbit), rules=$RULE_COUNT, classes=${CLASS_TOTAL:-0}, offload=$offload_mode"
 }
 
+apply_conntrack_max() {
+	local val="$1"
+	[ -n "$val" ] || return 0
+	echo "$val" | awk '/^[0-9]+$/ && $0>=1024 && $0<=1048576 { ok=1 } END { exit !ok }' || return 1
+	if [ -w /proc/sys/net/netfilter/nf_conntrack_max ]; then
+		echo "$val" > /proc/sys/net/netfilter/nf_conntrack_max 2>/dev/null || return 1
+	else
+		sysctl -w "net.netfilter.nf_conntrack_max=${val}" >/dev/null 2>&1 || return 1
+	fi
+	if [ -d /etc/sysctl.d ]; then
+		printf 'net.netfilter.nf_conntrack_max=%s\n' "$val" > /etc/sysctl.d/99-conntrack-max.conf
+	fi
+	logger -t speedlimit "Set nf_conntrack_max=$val"
+	return 0
+}
+
+set_conntrack_max() {
+	local val="$1"
+	echo "$val" | awk '/^[0-9]+$/ && $0>=1024 && $0<=1048576 { ok=1 } END { exit !ok }' || { echo "invalid conntrack_max" >&2; return 1; }
+	apply_conntrack_max "$val"
+}
+
 is_valid_client_ip() {
 	local ip="$1"
 	local lan_ip
@@ -1033,6 +1055,9 @@ case "$1" in
 	unblock)
 		unblock_ip "$2"
 		;;
+	set_conntrack)
+		set_conntrack_max "$2"
+		;;
 	status)
 		if [ -f "$STATE_FILE" ]; then
 			cat "$STATE_FILE"
@@ -1043,7 +1068,7 @@ case "$1" in
 		fi
 		;;
 	*)
-		echo "Usage: $0 {start|stop|reload|restart|status|block <ip>|unblock <ip>}"
+		echo "Usage: $0 {start|stop|reload|restart|status|block <ip>|unblock <ip>|set_conntrack <num>}"
 		exit 1
 		;;
 esac

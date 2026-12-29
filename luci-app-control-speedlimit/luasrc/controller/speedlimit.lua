@@ -124,6 +124,42 @@ local function parse_ipt_drops()
 	return conn_drops, udp_drops, ip_conn_drops, ip_udp_drops, blocked_ips
 end
 
+local function parse_small_pkt_rules()
+	local rules = {}
+	local raw = luci.sys.exec("/usr/sbin/iptables -w 3 -t mangle -nvxL SPEEDLIMIT_UP 2>/dev/null") or ""
+	for line in raw:gmatch("[^\r\n]+") do
+		if line:find("MARK", 1, true) and line:find("0x1000200", 1, true) then
+			local pkts, bytes, _, prot = line:match("^%s*(%d+)%s+(%d+)%s+(%S+)%s+(%S+)")
+			if pkts and bytes then
+				local id, name, match_desc
+				if prot == "icmp" then
+					id, name, match_desc = "icmp", "ICMP / Ping 优先", "ICMP (Ping 延迟与探测包)"
+				elseif prot == "udp" and line:find("dpt:53", 1, true) then
+					id, name, match_desc = "dns", "DNS 查询优先", "UDP包 目的端口 53 (域名解析)"
+				elseif prot == "tcp" and line:find("flags:0x17/0x02", 1, true) then
+					id, name, match_desc = "syn", "TCP SYN 握手优先", "TCP SYN (新建连接握手包)"
+				elseif prot == "tcp" and line:find("flags:0x17/0x04", 1, true) then
+					id, name, match_desc = "rst", "TCP RST 复位优先", "TCP RST (连接快速释放包)"
+				elseif prot == "tcp" and line:find("flags:0x17/0x10", 1, true) then
+					id, name, match_desc = "ack", "TCP ACK 小包优先", "TCP 纯 ACK 包 (长度 0~68B)"
+				else
+					id = "sys_" .. tostring(#rules + 1)
+					name = "小包优先规则 #" .. tostring(#rules + 1)
+					match_desc = prot or "-"
+				end
+				rules[#rules + 1] = {
+					id = id,
+					name = name,
+					match = match_desc,
+					pkts = tonumber(pkts) or 0,
+					bytes = tonumber(bytes) or 0
+				}
+			end
+		end
+	end
+	return rules
+end
+
 local function get_client_names()
 	local names = {}
 	local leases = read_file("/tmp/dhcp.leases") or ""
@@ -196,14 +232,15 @@ function index()
 	end
 
 	entry({"admin", "control"}, firstchild(), "Control", 44).dependent = false
-	entry({"admin", "control", "speedlimit"}, alias("admin", "control", "speedlimit", "config"), _("网速控制"), 12).dependent = false
-	entry({"admin", "control", "speedlimit", "config"}, cbi("speedlimit/settings"), _("规则配置"), 10).leaf = true
+	entry({"admin", "control", "speedlimit"}, alias("admin", "control", "speedlimit", "monitor"), _("网速控制"), 12).dependent = false
+	entry({"admin", "control", "speedlimit", "monitor"}, template("speedlimit/monitor"), _("实时监控"), 10).leaf = true
+	entry({"admin", "control", "speedlimit", "config"}, cbi("speedlimit/settings"), _("规则配置"), 20).leaf = true
 	entry({"admin", "control", "speedlimit", "rule"}, cbi("speedlimit/rule_detail"), nil).leaf = true
-	entry({"admin", "control", "speedlimit", "monitor"}, template("speedlimit/monitor"), _("实时监控"), 20).leaf = true
 
 	entry({"admin", "control", "speedlimit", "status"}, call("act_status")).leaf = true
 	entry({"admin", "control", "speedlimit", "stats"}, call("act_stats")).leaf = true
 	entry({"admin", "control", "speedlimit", "block"}, call("act_block")).leaf = true
+	entry({"admin", "control", "speedlimit", "set_conntrack"}, call("act_set_conntrack")).leaf = true
 end
 
 local function is_valid_ipv4(ip)
@@ -243,6 +280,25 @@ function act_block()
 	luci.http.write_json({ ok = true, ip = ip, blocked = (action == "block") })
 end
 
+function act_set_conntrack()
+	local raw = trim(luci.http.formvalue("value") or "")
+	local val = tonumber(raw)
+	luci.http.prepare_content("application/json")
+
+	if not val or val ~= math.floor(val) or val < 1024 or val > 1048576 then
+		luci.http.write_json({ ok = false, error = "请输入有效整数（范围 1024 ~ 1048576）" })
+		return
+	end
+
+	local rc = luci.sys.call("/usr/bin/speedlimit-ctl set_conntrack " .. tostring(val) .. " >/dev/null 2>&1")
+	if rc ~= 0 then
+		luci.http.write_json({ ok = false, error = "设置内核最大连接数失败" })
+		return
+	end
+	local cur = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_max") or "0")) or val
+	luci.http.write_json({ ok = true, conntrack_max = cur })
+end
+
 function act_status()
 	local st = parse_state()
 	st.conntrack_count = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_count") or "0")) or 0
@@ -277,6 +333,7 @@ function act_stats()
 		conntrack_max = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_max") or "0")) or 0,
 		rules = {},
 		groups = {},
+		small_pkt_rules = {},
 		clients = ct_top
 	}
 
@@ -284,6 +341,7 @@ function act_stats()
 		local up_tc = parse_tc_classes(st.wan_dev, "1")
 		local down_tc = (st.total_down_kbit > 0) and parse_tc_classes(st.lan_dev, "2") or {}
 		local conn_drops, udp_drops, ip_conn_drops, ip_udp_drops, blocked_ips = parse_ipt_drops()
+		resp.small_pkt_rules = parse_small_pkt_rules()
 
 		local grp_by_idx = {}
 		local grp_raw = read_file("/var/run/speedlimit.groups") or ""
