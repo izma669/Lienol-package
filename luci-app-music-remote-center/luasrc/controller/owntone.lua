@@ -243,9 +243,17 @@ end
 
 local function parse_asound_card()
     local fs = require "nixio.fs"
-    if not fs.access("/etc/asound.conf") then return nil end
-    local data = fs.readfile("/etc/asound.conf") or ""
-    return data:match('pcm%s+"hw:([^,]+),')
+    if fs.access("/etc/asound.conf") then
+        local data = fs.readfile("/etc/asound.conf") or ""
+        local c = data:match('pcm%s+"hw:([^,]+),')
+        if c and c ~= "Loopback" then return c end
+    end
+    local cards = luci.sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
+    for _, cname in cards:gmatch("(%d+) %[([^%]]+)%]") do
+        cname = cname:gsub("%s+$", "")
+        if cname ~= "Loopback" then return cname end
+    end
+    return nil
 end
 
 local function resolve_card(name)
@@ -293,16 +301,13 @@ local function asound_card_num()
     local name = ""
     if fs.access("/etc/asound.conf") then
         local conf = fs.readfile("/etc/asound.conf") or ""
-        name = conf:match('pcm%s+"hw:([^,]+),') or ""
-        if name == "Loopback" then
-            name = (luci.sys.exec("uci -q get audioeq.card") or ""):gsub("%s+$", "")
+        -- Prefer the exact card bound to pcm.owntone_vol (e.g., Loopback)
+        local block = conf:match("pcm%.owntone_vol%s*(%b{})")
+        if block then
+            name = block:match("card%s+([^%s;}]+)") or ""
         end
-    end
-    if name == "" then
-        local cards = luci.sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
-        for n, cname in cards:gmatch("(%d+) %[([^%]]+)%]") do
-            cname = cname:gsub("%s+$", "")
-            if cname ~= "Loopback" then num = n; name = cname; break end
+        if name == "" then
+            name = conf:match('pcm%s+"hw:([^,]+),') or ""
         end
     end
     if name ~= "" then

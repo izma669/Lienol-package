@@ -1,13 +1,13 @@
 #!/bin/sh
 # Show Owntone FIFO path and I/O format.
-wget -qO /tmp/ir-player.json http://127.0.0.1:3689/api/player 2>/dev/null
+wget -T 2 -t 1 -qO /tmp/ir-player.json http://127.0.0.1:3689/api/player 2>/dev/null
 item=$(/usr/bin/jsonfilter -i /tmp/ir-player.json -e '@.item_id' 2>/dev/null)
 rate=""
 if [ -n "$item" ] && [ "$item" != "0" ]; then
-	wget -qO /tmp/ir-queue.json http://127.0.0.1:3689/api/queue 2>/dev/null
+	wget -T 2 -t 1 -qO /tmp/ir-queue.json http://127.0.0.1:3689/api/queue 2>/dev/null
 	track=$(/usr/bin/jsonfilter -i /tmp/ir-queue.json -e "@.items[@.id=$item].track_id" 2>/dev/null)
 	if [ -n "$track" ]; then
-		wget -qO /tmp/ir-track.json "http://127.0.0.1:3689/api/library/tracks/$track" 2>/dev/null
+		wget -T 2 -t 1 -qO /tmp/ir-track.json "http://127.0.0.1:3689/api/library/tracks/$track" 2>/dev/null
 		rate=$(/usr/bin/jsonfilter -i /tmp/ir-track.json -e '@.samplerate' 2>/dev/null)
 	fi
 fi

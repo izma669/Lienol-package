@@ -4,14 +4,25 @@ mode="$1"
 
 if [ "$mode" = "alsa" ]; then
 	sel=$(curl -s --max-time 2 http://127.0.0.1:3689/api/outputs 2>/dev/null | tr '}' '\n' | grep 'Local Audio Output' | grep -o '"selected": [a-z]*' | head -n 1 | sed 's/.*: //')
-	card=$(sed -n 's/^ *[0-9][0-9]* \[\([^]]*\)\].*/\1/p' /proc/asound/cards 2>/dev/null | sed 's/[[:space:]]*$//' | grep -v '^Loopback$' | head -n 1)
+	card=""
+	if [ -f /etc/asound.conf ]; then
+		card=$(sed -n 's/.*pcm "hw:\([^,]*\),.*/\1/p' /etc/asound.conf 2>/dev/null | head -n 1)
+	fi
+	if [ -z "$card" ]; then
+		card=$(sed -n 's/^ *[0-9][0-9]* \[\([^]]*\)\].*/\1/p' /proc/asound/cards 2>/dev/null | sed 's/[[:space:]]*$//' | head -n 1)
+	fi
 	[ -n "$card" ] || card="未检测到"
 	if [ "$sel" = "true" ]; then
 		color="#008000"; label="已选中"
 	else
 		color="#888"; label="未选中"
 	fi
-	printf '<div style="line-height:1.8;">ALSA 本地输出：<span style="color:%s;font-weight:bold;">%s</span> ｜ 声卡：<b>%s</b></div>' "$color" "$label" "$card"
+	if [ "$card" = "Loopback" ]; then
+		card_label="虚拟声卡"
+	else
+		card_label="声卡"
+	fi
+	printf '<div style="line-height:1.8;">ALSA 本地输出：<span style="color:%s;font-weight:bold;">%s</span> ｜ %s：<b>%s</b></div>' "$color" "$label" "$card_label" "$card"
 elif [ "$mode" = "http" ]; then
 	port=$(uci get owntone.@owntone[0].port 2>/dev/null)
 	[ -n "$port" ] || port=3689

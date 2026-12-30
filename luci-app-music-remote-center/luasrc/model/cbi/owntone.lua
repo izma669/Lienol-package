@@ -15,21 +15,14 @@ s = m:section(TypedSection, "owntone")
 s.addremove = false
 s.anonymous = true
 
+s:tab("advanced", translate("输出通道"))
 s:tab("playback", translate("播放控制选项"))
 s:tab("playlist", translate("定时播放"))
 s:tab("basic", translate("基本设置"))
-s:tab("advanced", translate("输出通道"))
 s:tab("logs",     translate("日志查看"))
 
-local input_rate = s:taboption("advanced", DummyValue, "_input_rate", translate("FIFO 源流输出（路径/格式）"))
-input_rate.rawhtml = true
-function input_rate.cfgvalue(self, section)
-	return luci.sys.exec("/usr/bin/input-rate.sh 2>/dev/null")
-end
-
-
 -- SOFTVOL 软件音量（asound.conf 里 owntone_vol 控件，紧挨着物理声卡音量）
-local softvol = s:taboption("playback", DummyValue, "_softvol_vol", translate("owntone_vol 音量控制"))
+local softvol = s:taboption("advanced", DummyValue, "_softvol_vol", translate("owntone_vol 音量控制"))
 softvol.rawhtml = true
 softvol.default = [[
 <div style="padding: 4px 0 12px 0;">
@@ -533,43 +526,6 @@ function owntoneServiceAction(action) {
 </script>
 ]] , state, auto)
 end
-
--- ==================== 高级设置 ====================
-local diag = s:taboption("advanced", DummyValue, "_alsa_diag", translate("ALSA 诊断"))
-diag.rawhtml = true
-diag.cfgvalue = function(self, section)
-    local cards = sys.exec("cat /proc/asound/cards 2>/dev/null") or ""
-    local ctrls = sys.exec("amixer -c 0 scontrols 2>&1") or ""
-    local asound = sys.exec("[ -f /etc/asound.conf ] && cat /etc/asound.conf || echo '(无 asound.conf)'") or ""
-    local phys = ""
-    for name in cards:gmatch("%d+%s+%[([^%]]+)%]") do
-        name = name:gsub("%s+$", "")
-        if name ~= "Loopback" then phys = name; break end
-    end
-    local pctrls = ""
-    if phys ~= "" then
-        pctrls = sys.exec("amixer -c " .. phys .. " scontrols 2>&1") or ""
-    end
-
-    local function esc(s)
-        return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
-    end
-
-    return string.format([[
-<details>
-<summary style="cursor:pointer;color:#06c;">点击展开原始输出</summary>
-<b>/proc/asound/cards</b>
-<pre style="background:#f7f7f7;padding:6px;border:1px solid #ddd;">%s</pre>
-<b>amixer -c 0 scontrols</b> <span style="color:#888;">（card 0 是 Loopback 虚拟声卡，通常没有 mixer 控件，空输出是正常的）</span>
-<pre style="background:#f7f7f7;padding:6px;border:1px solid #ddd;">%s</pre>
-<b>物理声卡：%s / amixer -c %s scontrols</b>
-<pre style="background:#f7f7f7;padding:6px;border:1px solid #ddd;">%s</pre>
-<b>/etc/asound.conf</b>
-<pre style="background:#f7f7f7;padding:6px;border:1px solid #ddd;">%s</pre>
-</details>
-]], esc(cards), esc(ctrls), esc(phys), esc(phys), esc(pctrls), esc(asound))
-end
-
 
 -- ==================== 输出状态 ====================
 local alsa_out = s:taboption("advanced", DummyValue, "_alsa_out", translate("ALSA 本地输出"))

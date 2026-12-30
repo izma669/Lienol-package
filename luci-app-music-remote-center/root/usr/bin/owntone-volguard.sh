@@ -151,17 +151,14 @@ status_json() {
 	vol=$(curl -s -m 2 "http://127.0.0.1:${port}/api/player" 2>/dev/null | sed -n 's/.*"volume"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)
 	[ -n "$vol" ] || vol=-1
 
-	card=0; ctl=""
-	if [ -f /etc/asound.conf ]; then
-		local name
-		name=$(sed -n 's/.*pcm "hw:\([^,]*\),.*/\1/p' /etc/asound.conf | head -n 1)
-		if [ -n "$name" ]; then
-			case "$name" in
-				*[!0-9]*) card=$(grep -m1 -F "[${name}" /proc/asound/cards 2>/dev/null | awk '{print $1}'); [ -n "$card" ] || card=0 ;;
-				*) card=$name ;;
-			esac
-		fi
-	fi
+	card=""
+	for _c in $(sed -n "s/^ *\([0-9][0-9]*\) \[\([^]]*\)\].*/\1:\2/p" /proc/asound/cards 2>/dev/null); do
+		_n=${_c%%:*}; _nm=${_c#*:}
+		case "$_nm" in Loopback*) continue ;; esac
+		card="$_n"; break
+	done
+	[ -n "$card" ] || card=0
+	ctl=""
 	local ctrls
 	ctrls=$(amixer -c "$card" scontrols 2>/dev/null)
 	case "$ctrls" in
@@ -171,8 +168,9 @@ status_json() {
 	esac
 
 	hw=-1; soft=-1
-	[ -n "$ctl" ] && hw=$(amixer -c "$card" sget "$ctl" 2>/dev/null | sed -n 's/.*\[\([0-9][0-9]*\)%\].*/\1/p' | head -n 1)
-	soft=$(amixer -c "$card" sget owntone_vol 2>/dev/null | sed -n 's/.*\[\([0-9][0-9]*\)%\].*/\1/p' | head -n 1)
+	[ -n "$ctl" ] && hw=$(amixer -c "$card" sget "$ctl" 2>/dev/null | sed -n "s/.*\[\([0-9][0-9]*\)%\].*/\1/p" | head -n 1)
+	soft=$(amixer -c Loopback sget owntone_vol 2>/dev/null | sed -n "s/.*\[\([0-9][0-9]*\)%\].*/\1/p" | head -n 1)
+	[ -n "$soft" ] || soft=$(amixer -c "$card" sget owntone_vol 2>/dev/null | sed -n "s/.*\[\([0-9][0-9]*\)%\].*/\1/p" | head -n 1)
 	[ -n "$hw" ] || hw=-1
 	[ -n "$soft" ] || soft=-1
 
