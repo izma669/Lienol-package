@@ -26,13 +26,7 @@ if [ "$mode" = "alsa" ]; then
 elif [ "$mode" = "http" ]; then
 	port=$(uci get owntone.@owntone[0].port 2>/dev/null)
 	[ -n "$port" ] || port=3689
-	if netstat -lnt 2>/dev/null | grep -q ":$port "; then
-		color="#008000"; state="运行中"
-	else
-		color="#c00"; state="未运行"
-	fi
-	printf '<div style="line-height:1.8;">HTTP 流服务：<span style="color:%s;font-weight:bold;">%s</span>（端口 %s）<br>WAV：<code>/stream.wav</code>（源 PCM 流重新封装成 WAV 流）</div>' "$color" "$state" "$port"
-	printf '<div style="margin-top:6px;"><a id="owntone-http-open" href="#" target="_blank" rel="noopener" class="cbi-button cbi-button-action">打开 HTTP 流</a></div>'
+	printf '<div style="line-height:1.8;"><a id="owntone-http-open" href="#" target="_blank" rel="noopener" class="cbi-button cbi-button-action">打开 HTTP 流</a><span style="margin-left:8px;color:#666;">源 PCM 流重新封装成 WAV 流</span></div>'
 	cat <<OWNTONE_HTTP_EOF
 <script>
 (function() {
