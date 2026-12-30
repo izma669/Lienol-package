@@ -92,7 +92,7 @@ function playerControl(action, btn) {
     btn.innerText = '...';
 
     var xhr = new XMLHttpRequest();
-    xhr.open('POST', '<%=url([[admin]], [[nas]], [[owntone]], [[player_control]])%>', true);
+    xhr.open('POST', '<%=url([[admin]], [[multimedia]], [[owntone]], [[player_control]])%>', true);
     xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
     xhr.onreadystatechange = function() {
@@ -112,7 +112,7 @@ function playerControl(action, btn) {
     xhr.send('action=' + action);
 }
 
-XHR.poll(5, '<%=url([[admin]], [[nas]], [[owntone]], [[status]])%>', null,
+XHR.poll(5, '<%=url([[admin]], [[multimedia]], [[owntone]], [[status]])%>', null,
     function(x, data) {
         try {
             var tb = document.getElementById('owntone_status');

@@ -46,7 +46,7 @@ fifo_script=$(cat <<'FIFOEOF'
 (function() {
   if (window.__owntoneFifoTimer) clearInterval(window.__owntoneFifoTimer);
   function refresh() {
-    fetch('/cgi-bin/luci/admin/nas/owntone/fifo_usage', { cache: 'no-store' })
+    fetch('/cgi-bin/luci/admin/multimedia/owntone/fifo_usage', { cache: 'no-store' })
       .then(function(r) { return r.json(); })
       .then(function(d) {
         var el = document.getElementById('owntone-fifo-buffer');

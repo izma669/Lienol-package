@@ -8,7 +8,7 @@ function index()
 		return
 	end
 
-	local page = entry({"admin", "services", "shairport-sync"}, cbi("shairport-sync"), _("AirPlay 2 Receiver"))
+	local page = entry({"admin", "multimedia", "shairport-sync"}, cbi("shairport-sync"), _("AirPlay 2 Receiver"))
 	page.dependent = true
 	page.acl_depends = { "luci-app-airplay2" }
 

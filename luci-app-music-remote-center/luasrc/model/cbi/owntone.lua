@@ -44,7 +44,7 @@ softvol.default = [[
 </div>
 <script type="text/javascript">
 (function() {
-    var base = '/cgi-bin/luci/admin/nas/owntone';
+    var base = '/cgi-bin/luci/admin/multimedia/owntone';
 
     function paint(res) {
         var s = document.getElementById('sv_vol_slider');
@@ -151,7 +151,7 @@ window.rebuildOwntoneDb = function() {
     var old = btn.innerText;
     btn.innerText = '重建中...';
     var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/cgi-bin/luci/admin/nas/owntone/rebuild_db', true);
+    xhr.open('POST', '/cgi-bin/luci/admin/multimedia/owntone/rebuild_db', true);
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
     xhr.onreadystatechange = function() {
         if (xhr.readyState !== 4) return;
@@ -364,7 +364,7 @@ dir_picker.default = [[
         listEl.innerHTML = '<div class="owntone-dp-empty">加载中...</div>';
 
         var xhr = new XMLHttpRequest();
-        xhr.open('POST', '/cgi-bin/luci/admin/nas/owntone/browse_dir', true);
+        xhr.open('POST', '/cgi-bin/luci/admin/multimedia/owntone/browse_dir', true);
         xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
         xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
         xhr.onreadystatechange = function() {
@@ -515,7 +515,7 @@ function owntoneServiceAction(action) {
     var status = document.getElementById('owntone_service_status');
     if (status) status.innerHTML = '处理中...';
     var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/cgi-bin/luci/admin/nas/owntone/service_action', true);
+    xhr.open('POST', '/cgi-bin/luci/admin/multimedia/owntone/service_action', true);
     xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
     xhr.onreadystatechange = function() {

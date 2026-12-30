@@ -5,24 +5,24 @@ function index()
         return
     end
 
-    entry({"admin", "nas", "owntone"}, cbi("owntone"), _("Music Remote Center")).dependent = true
-    entry({"admin", "nas", "owntone", "status"}, call("act_status")).leaf = true
-    entry({"admin", "nas", "owntone", "set_volume"}, call("action_set_volume")).leaf = true
-    entry({"admin", "nas", "owntone", "get_soundcard_info"}, call("action_get_soundcard_info")).leaf = true
-    entry({"admin", "nas", "owntone", "refresh_soundcard"}, call("action_refresh_soundcard")).leaf = true
-    entry({"admin", "nas", "owntone", "usb_audio_refresh"}, call("action_usb_audio_refresh")).leaf = true
-    entry({"admin", "nas", "owntone", "rebuild_db"}, call("action_rebuild_db")).leaf = true
-    entry({"admin", "nas", "owntone", "apply_volguard"}, call("action_apply_volguard")).leaf = true
-    entry({"admin", "nas", "owntone", "apply_schedule"}, call("action_apply_schedule")).leaf = true
-    entry({"admin", "nas", "owntone", "sync_schedule"}, call("action_sync_schedule")).leaf = true
-    entry({"admin", "nas", "owntone", "restart_service"}, call("action_restart_service")).leaf = true
-    entry({"admin", "nas", "owntone", "service_action"}, call("action_service_action")).leaf = true
-    entry({"admin", "nas", "owntone", "player_control"}, call("player_control")).leaf = true
-    entry({"admin", "nas", "owntone", "browse_dir"}, call("action_browse_dir")).leaf = true
-    entry({"admin", "nas", "owntone", "get_softvol"}, call("action_get_softvol")).leaf = true
-    entry({"admin", "nas", "owntone", "set_softvol"}, call("action_set_softvol")).leaf = true
-    entry({"admin", "nas", "owntone", "playlist"}, call("action_playlist")).leaf = true
-    entry({"admin", "nas", "owntone", "fifo_usage"}, call("action_fifo_usage")).leaf = true
+    entry({"admin", "multimedia", "owntone"}, cbi("owntone"), _("Music Remote Center")).dependent = true
+    entry({"admin", "multimedia", "owntone", "status"}, call("act_status")).leaf = true
+    entry({"admin", "multimedia", "owntone", "set_volume"}, call("action_set_volume")).leaf = true
+    entry({"admin", "multimedia", "owntone", "get_soundcard_info"}, call("action_get_soundcard_info")).leaf = true
+    entry({"admin", "multimedia", "owntone", "refresh_soundcard"}, call("action_refresh_soundcard")).leaf = true
+    entry({"admin", "multimedia", "owntone", "usb_audio_refresh"}, call("action_usb_audio_refresh")).leaf = true
+    entry({"admin", "multimedia", "owntone", "rebuild_db"}, call("action_rebuild_db")).leaf = true
+    entry({"admin", "multimedia", "owntone", "apply_volguard"}, call("action_apply_volguard")).leaf = true
+    entry({"admin", "multimedia", "owntone", "apply_schedule"}, call("action_apply_schedule")).leaf = true
+    entry({"admin", "multimedia", "owntone", "sync_schedule"}, call("action_sync_schedule")).leaf = true
+    entry({"admin", "multimedia", "owntone", "restart_service"}, call("action_restart_service")).leaf = true
+    entry({"admin", "multimedia", "owntone", "service_action"}, call("action_service_action")).leaf = true
+    entry({"admin", "multimedia", "owntone", "player_control"}, call("player_control")).leaf = true
+    entry({"admin", "multimedia", "owntone", "browse_dir"}, call("action_browse_dir")).leaf = true
+    entry({"admin", "multimedia", "owntone", "get_softvol"}, call("action_get_softvol")).leaf = true
+    entry({"admin", "multimedia", "owntone", "set_softvol"}, call("action_set_softvol")).leaf = true
+    entry({"admin", "multimedia", "owntone", "playlist"}, call("action_playlist")).leaf = true
+    entry({"admin", "multimedia", "owntone", "fifo_usage"}, call("action_fifo_usage")).leaf = true
 end
 
 -- 读取 OwnTone 日志末尾（和「日志查看」用的是同一份日志）
