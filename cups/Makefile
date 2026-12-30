@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups
 PKG_VERSION:=2.4.15
-PKG_RELEASE:=10
+PKG_RELEASE:=11
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-source.tar.gz
 PKG_SOURCE_URL:=https://github.com/OpenPrinting/cups/releases/download/v$(PKG_VERSION)
 PKG_MD5SUM:=skip
@@ -28,7 +28,7 @@ define Package/cups
 $(call Package/cups/Default)
   SECTION:=net
   CATEGORY:=Network
-  DEPENDS:=+libcups +libcupsmime  +libcupscgi +libcupsppdc +libusb-1.0
+  DEPENDS:=+libcups +libcupsmime +libcupscgi +libcupsppdc +libusb-1.0 +libavahi-client
   TITLE:=Common UNIX Printing System (daemon)
 endef
 
@@ -101,7 +101,7 @@ define Package/libcups
 $(call Package/cups/Default)
   SECTION:=libs
   CATEGORY:=Libraries
-  DEPENDS:=+zlib +libpthread +libpng +libjpeg
+  DEPENDS:=+zlib +libpthread +libpng +libjpeg +libavahi-client
   TITLE:=Common UNIX Printing System - Core library
 endef
 
@@ -172,9 +172,8 @@ define Build/Configure
 		--enable-image \
 		--enable-libusb \
 		--disable-acl \
-		--disable-dnssd \
+		--with-dnssd=avahi \
 		--disable-dbus \
-		--disable-avahi \
 		--disable-launchd \
 		--disable-ldap \
 		--disable-pam \
