@@ -28,7 +28,10 @@ start_service() {
 	fi
 
 	mkdir -m 0755 -p /var/cache/cups /var/run/cups /var/run/cups/certs /var/log/cups /var/spool/cups /var/spool/cups/tmp
-	chown root:nogroup /var/cache/cups /var/run/cups /var/log/cups /var/spool/cups /var/spool/cups/tmp 2>/dev/null || true
+	chown -R root:root /usr/lib/cups /usr/share/cups /etc/cups 2>/dev/null || true
+	chmod 700 /usr/lib/cups/backend/usb 2>/dev/null || true
+	chmod 640 /etc/cups/cupsd.conf /etc/cups/cups-files.conf 2>/dev/null || true
+	chown root:nogroup /etc/cups/cupsd.conf /etc/cups/cups-files.conf /var/cache/cups /var/run/cups /var/log/cups /var/spool/cups /var/spool/cups/tmp 2>/dev/null || true
 	chmod 1770 /var/spool/cups/tmp 2>/dev/null || true
 
 	if ! $PROG -t >/dev/null 2>&1; then
