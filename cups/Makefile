@@ -235,6 +235,12 @@ define Package/cups/install
 	$(CP) ./files/etc/cups/* $(1)/etc/cups/
 	$(CP) ./files/etc/cups/cupsd.conf $(1)/etc/cups/cupsd.conf.default
 	$(CP) ./files/etc/cups/cups-files.conf $(1)/etc/cups/cups-files.conf.default
+	# install Simplified Chinese Web UI templates, index.html, and message catalog
+	$(CP) ./files/usr/share/cups/templates/*.tmpl $(1)/usr/share/cups/templates/
+	$(CP) ./files/usr/share/doc/cups/index.html $(1)/usr/share/doc/cups/index.html
+	$(INSTALL_DIR) $(1)/usr/share/locale/zh_CN $(1)/usr/share/locale/zh
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/locale/cups_zh_CN.po $(1)/usr/share/locale/zh_CN/cups_zh_CN.po
+	$(LN) ../zh_CN/cups_zh_CN.po $(1)/usr/share/locale/zh/cups_zh.po
 	# install initscript with priority 60
 	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) ./files/cupsd.init $(1)/etc/init.d/cupsd

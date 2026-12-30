@@ -1,0 +1,40 @@
+<FORM ACTION="/help/{?HELPFILE}" METHOD="GET">
+{TOPIC?<INPUT TYPE="HIDDEN" NAME="TOPIC" VALUE="{TOPIC}">:}
+
+<P ALIGN="CENTER"><B>在 {HELPTITLE?{HELPTITLE}:{TOPIC?{TOPIC}:所有文档}} 中搜索：</B> <INPUT
+TYPE="SEARCH" NAME="QUERY" VALUE="{?QUERY}" SIZE="40" PLACEHOLDER=""
+AUTOSAVE="org.cups.help" RESULTS="20">
+<INPUT TYPE="SUBMIT" NAME="SEARCH" VALUE="搜索">
+<INPUT TYPE="SUBMIT" NAME="CLEAR" VALUE="清除"></P>
+
+</FORM>
+
+<!-- Bookmarks -->
+<DIV CLASS="sidebar"><TABLE CLASS="inset" SUMMARY="目录">
+<TR><TD>
+
+<H3 CLASS="title">在线帮助文档</H3>
+
+<P CLASS="l0"><A HREF="/help/{QUERY??QUERY={QUERY}:}">所有文档</A></P>
+<HR>
+
+{[BMTEXT]<P CLASS="l{BMINDENT}"><A HREF="{BMLINK}">{BMTEXT}</A></P>
+}
+</TD></TR>
+</TABLE></DIV>
+
+{QUERY?<P>在 {HELPFILE?{HELPTITLE}:{TOPIC?{TOPIC}:所有文档}} 中的搜索结果：</P>
+{QTEXT?<UL>
+{[QTEXT]<LI><A HREF="{QLINK}">{QTEXT}</A>{QPTEXT?（位于 <I><A HREF="{QPLINK}">{QPTEXT}</A></I>）:}</LI>}
+{QTEXT?</UL>:}
+:<P>未找到匹配项。</P>}
+<HR NOSHADE>:}
+{HELPTITLE?<FORM ACTION="/help/{?HELPFILE}" METHOD="GET"><INPUT TYPE="HIDDEN" NAME="PRINTABLE" VALUE="YES"><INPUT TYPE="SUBMIT" VALUE="查看打印版"></FORM>:
+
+<H1>在线帮助</H1>
+
+<P>这是 CUPS 在线帮助界面。请在上方输入关键词搜索，或点击左侧任意文档链接查看帮助信息。</P>
+
+<P>如果您是首次使用 CUPS，建议阅读“<a href="/help/overview.html">CUPS 概览</a>”页面。</P>
+
+<P><A HREF="https://openprinting.github.io/cups/">CUPS 官方网站</A>还提供了用户讨论区、常见问题解答以及问题反馈等更多资源。</P>}

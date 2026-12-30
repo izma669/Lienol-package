@@ -1,0 +1,14 @@
+<H2 CLASS="title">添加打印机 {printer_name}</H2>
+
+<P>打印机 <A HREF="/printers/{printer_name}">{printer_name}</A> 已成功添加。</P>
+
+<blockquote>
+<b>提示：</b>传统打印机驱动与 Raw 原始队列在未来 CUPS 版本中可能逐步弃用。
+</blockquote>
+
+<FORM ACTION="admin/" METHOD="POST">
+<INPUT TYPE="HIDDEN" NAME="org.cups.sid" VALUE="{$org.cups.sid}">
+<INPUT TYPE="HIDDEN" NAME="OP" VALUE="set-printer-options">
+<INPUT TYPE="HIDDEN" NAME="printer_name" VALUE="{printer_name}">
+<INPUT TYPE="SUBMIT" VALUE="设置打印机选项">
+</FORM>
