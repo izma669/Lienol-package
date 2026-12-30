@@ -39,6 +39,7 @@ endef
 define Package/cups/conffiles
 /etc/config/cupsd
 /etc/cups/classes.conf
+/etc/cups/cups-files.conf
 /etc/cups/cupsd.conf
 /etc/cups/printers.conf
 /etc/cups/ppd/
@@ -233,6 +234,7 @@ define Package/cups/install
 	# overwrite default config with our own
 	$(CP) ./files/etc/cups/* $(1)/etc/cups/
 	$(CP) ./files/etc/cups/cupsd.conf $(1)/etc/cups/cupsd.conf.default
+	$(CP) ./files/etc/cups/cups-files.conf $(1)/etc/cups/cups-files.conf.default
 	# install initscript with priority 60
 	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) ./files/cupsd.init $(1)/etc/init.d/cupsd
