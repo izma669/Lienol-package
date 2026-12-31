@@ -871,21 +871,86 @@ function action_browse_dir()
 end
 
 function action_playlist()
+    local http = require "luci.http"
     local uci = require("luci.model.uci").cursor()
     local sid = nil
     uci:foreach("owntone", "owntone", function(s) sid = s[".name"] end)
-    if not sid then return end
+    if not sid then
+        http.prepare_content("application/json")
+        http.write_json({ ok = false, error = "未找到 owntone 配置节" })
+        return
+    end
+
+    local function norm(v)
+        v = tostring(v or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if v == "*" then return "" end
+        return v
+    end
+    local max_days = { [1]=31,[2]=29,[3]=31,[4]=30,[5]=31,[6]=30,[7]=31,[8]=31,[9]=30,[10]=31,[11]=30,[12]=31 }
+    local function overlap(a, b) return a == "" or b == "" or a == b end
+
+    local enabled_slots = {}
+    for i = 1, 4 do
+        local en = norm(http.formvalue("ps" .. i .. "_en"))
+        if en == "1" then
+            local mon  = norm(http.formvalue("ps" .. i .. "_month"))
+            local mday = norm(http.formvalue("ps" .. i .. "_mdays"))
+            local wday = norm(http.formvalue("ps" .. i .. "_days"))
+            local hh   = norm(http.formvalue("ps" .. i .. "_hour"))
+            local mm   = norm(http.formvalue("ps" .. i .. "_min"))
+            local lst  = norm(http.formvalue("ps" .. i .. "_list"))
+
+            if mon == "" and mday == "" and wday == "" and hh == "" and mm == "" then
+                http.prepare_content("application/json")
+                http.write_json({ ok = false, error = "定时 " .. i .. "：月/日/星期/时/分不能全为「全部」，请至少指定具体的「时」或「分」" })
+                return
+            end
+            if hh == "" and mm == "" then
+                http.prepare_content("application/json")
+                http.write_json({ ok = false, error = "定时 " .. i .. "：「时」和「分」不能同时为「全部」（否则会每分钟重复触发）" })
+                return
+            end
+            if mday ~= "" and wday ~= "" then
+                http.prepare_content("application/json")
+                http.write_json({ ok = false, error = "定时 " .. i .. "：「日」和「星期」互斥，不能同时指定，请将其中一项设为「全部」" })
+                return
+            end
+            if mon ~= "" and mday ~= "" then
+                local mn, dn = tonumber(mon), tonumber(mday)
+                if mn and dn and max_days[mn] and dn > max_days[mn] then
+                    http.prepare_content("application/json")
+                    http.write_json({ ok = false, error = string.format("定时 %d：%d月没有 %d日，请修改日期", i, mn, dn) })
+                    return
+                end
+            end
+            if lst == "" or (not lst:match("^/mnt") and not lst:match("^https?://")) then
+                http.prepare_content("application/json")
+                http.write_json({ ok = false, error = "定时 " .. i .. "：播放内容须为 /mnt/... 路径或 http(s):// 地址" })
+                return
+            end
+            for _, prev in ipairs(enabled_slots) do
+                if overlap(prev.mon, mon) and overlap(prev.mday, mday) and overlap(prev.wday, wday)
+                   and overlap(prev.hh, hh) and overlap(prev.mm, mm) then
+                    http.prepare_content("application/json")
+                    http.write_json({ ok = false, error = string.format("定时 %d 与 定时 %d 存在触发时间冲突，请错开时间或日期", prev.i, i) })
+                    return
+                end
+            end
+            enabled_slots[#enabled_slots + 1] = { i = i, mon = mon, mday = mday, wday = wday, hh = hh, mm = mm }
+        end
+    end
+
     local keys = { "en", "month", "mdays", "days", "hour", "min", "time", "list", "noautoplay" }
     for i = 1, 4 do
         for _, k in ipairs(keys) do
             local f = "ps" .. i .. "_" .. k
-            local v = luci.http.formvalue(f)
+            local v = http.formvalue(f)
             if v ~= nil then uci:set("owntone", sid, f, v) end
         end
     end
     uci:commit("owntone")
-    luci.http.prepare_content("application/json")
-    luci.http.write_json({ ok = true })
+    http.prepare_content("application/json")
+    http.write_json({ ok = true })
 end
 
 function action_fifo_usage()
