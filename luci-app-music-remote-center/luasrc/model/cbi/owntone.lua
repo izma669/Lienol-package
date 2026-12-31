@@ -612,16 +612,24 @@ function plsched.cfgvalue(self, section)
 		if v == nil or v == "" then return d end
 		return v
 	end
+	local jsonc = require("luci.jsonc")
 	local slots = {}
 	for i = 1, 4 do
-		slots[#slots + 1] = string.format(
-			'{"i":%d,"en":"%s","time":"%s","days":"%s","mdays":"%s","list":"%s","noauto":"%s"}',
-			i, g("ps" .. i .. "_en", "0"), g("ps" .. i .. "_time", ""),
-			g("ps" .. i .. "_days", ""), g("ps" .. i .. "_mdays", ""),
-			g("ps" .. i .. "_list", ""), g("ps" .. i .. "_noautoplay", "1"))
+		slots[#slots + 1] = {
+			i      = i,
+			en     = g("ps" .. i .. "_en", "0"),
+			month  = g("ps" .. i .. "_month", ""),
+			mdays  = g("ps" .. i .. "_mdays", ""),
+			days   = g("ps" .. i .. "_days", ""),
+			hour   = g("ps" .. i .. "_hour", ""),
+			min    = g("ps" .. i .. "_min", ""),
+			time   = g("ps" .. i .. "_time", ""),
+			list   = g("ps" .. i .. "_list", ""),
+			noauto = g("ps" .. i .. "_noautoplay", "1")
+		}
 	end
-	local init = string.format('{"slots":[%s]}', table.concat(slots, ","))
-	return (html:gsub("__INIT__", init))
+	local init = jsonc.stringify({ slots = slots })
+	return (html:gsub("__INIT__", function() return init end))
 end
 
 function m.on_commit(self, map)

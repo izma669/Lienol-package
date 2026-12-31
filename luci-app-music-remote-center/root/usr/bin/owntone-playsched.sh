@@ -1,5 +1,5 @@
 #!/bin/sh
-# Scheduled playlist runner. Runs in the audiomix service.
+# Scheduled playback runner. Runs in the audiomix/owntone-playsched service.
 API=http://127.0.0.1:3689
 cfg() { uci -q get "owntone.@owntone[0].$1"; }
 state=/var/run/owntone-playstate
@@ -33,29 +33,60 @@ play_file() {
 }
 
 while :; do
-	now=$(date +%H:%M)
-	dow=$(date +%u)
+	cur_h=$(date +%H)
+	cur_m=$(date +%M)
+	now="${cur_h}:${cur_m}"
+	mon=$(date +%m | sed 's/^0//')
 	dom=$(date +%d | sed 's/^0//')
+	dow=$(date +%u)
 	for i in 1 2 3 4; do
 		en=$(cfg "ps${i}_en")
 		[ "$en" = "1" ] || continue
+
+		h=$(cfg "ps${i}_hour")
+		m=$(cfg "ps${i}_min")
 		t=$(cfg "ps${i}_time")
-		[ "$t" = "$now" ] || continue
-		days=$(cfg "ps${i}_days")
-		case "$days" in
-			'') ;;
-			*) case ",$days," in *",$dow,"*) ;; *) continue ;; esac ;;
+		if [ -z "$h" ] && [ -z "$m" ] && [ -n "$t" ]; then
+			h="${t%%:*}"
+			m="${t#*:}"
+		fi
+		# 避免时、分全空（未设置时间）时误触发
+		if [ -z "$h" ] && [ -z "$m" ] && [ -z "$t" ]; then
+			continue
+		fi
+		case "$h" in
+			''|'*') ;;
+			*) [ "$h" = "$cur_h" ] || continue ;;
 		esac
+		case "$m" in
+			''|'*') ;;
+			*) [ "$m" = "$cur_m" ] || continue ;;
+		esac
+
+		month=$(cfg "ps${i}_month")
+		case "$month" in
+			''|'*') ;;
+			*) case ",$month," in *",$mon,"*) ;; *) continue ;; esac ;;
+		esac
+
 		mdays=$(cfg "ps${i}_mdays")
 		case "$mdays" in
-			'') ;;
+			''|'*') ;;
 			*) case ",$mdays," in *",$dom,"*) ;; *) continue ;; esac ;;
 		esac
+
+		days=$(cfg "ps${i}_days")
+		case "$days" in
+			''|'*') ;;
+			*) case ",$days," in *",$dow,"*) ;; *) continue ;; esac ;;
+		esac
+
 		marker="$state.$i"
 		last=$(cat "$marker" 2>/dev/null)
 		[ "$last" = "$(date +%F) $now" ] && continue
 		echo "$(date +%F) $now" > "$marker"
 		list=$(cfg "ps${i}_list")
+		[ -n "$list" ] || continue
 		logger -t audiomix "scheduled playback $i: $list"
 		noauto=$(cfg "ps${i}_noautoplay")
 		oldauto=""

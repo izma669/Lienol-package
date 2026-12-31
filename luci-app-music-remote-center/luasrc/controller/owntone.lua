@@ -875,7 +875,7 @@ function action_playlist()
     local sid = nil
     uci:foreach("owntone", "owntone", function(s) sid = s[".name"] end)
     if not sid then return end
-    local keys = { "en", "time", "days", "mdays", "list", "noautoplay" }
+    local keys = { "en", "month", "mdays", "days", "hour", "min", "time", "list", "noautoplay" }
     for i = 1, 4 do
         for _, k in ipairs(keys) do
             local f = "ps" .. i .. "_" .. k
