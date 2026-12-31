@@ -616,16 +616,22 @@ function plsched.cfgvalue(self, section)
 	local slots = {}
 	for i = 1, 4 do
 		slots[#slots + 1] = {
-			i      = i,
-			en     = g("ps" .. i .. "_en", "0"),
-			month  = g("ps" .. i .. "_month", ""),
-			mdays  = g("ps" .. i .. "_mdays", ""),
-			days   = g("ps" .. i .. "_days", ""),
-			hour   = g("ps" .. i .. "_hour", ""),
-			min    = g("ps" .. i .. "_min", ""),
-			time   = g("ps" .. i .. "_time", ""),
-			list   = g("ps" .. i .. "_list", ""),
-			noauto = g("ps" .. i .. "_noautoplay", "1")
+			i         = i,
+			en        = g("ps" .. i .. "_en", "0"),
+			month     = g("ps" .. i .. "_month", ""),
+			mdays     = g("ps" .. i .. "_mdays", ""),
+			days      = g("ps" .. i .. "_days", ""),
+			hour      = g("ps" .. i .. "_hour", ""),
+			min       = g("ps" .. i .. "_min", ""),
+			time      = g("ps" .. i .. "_time", ""),
+			stop_mode = g("ps" .. i .. "_stop_mode", ""),
+			stop_mins = g("ps" .. i .. "_stop_mins", "60"),
+			stop_hour = g("ps" .. i .. "_stop_hour", "23"),
+			stop_min  = g("ps" .. i .. "_stop_min", "00"),
+			shuffle   = g("ps" .. i .. "_shuffle", ""),
+			repeat_m  = g("ps" .. i .. "_repeat", ""),
+			list      = g("ps" .. i .. "_list", ""),
+			noauto    = g("ps" .. i .. "_noautoplay", "1")
 		}
 	end
 	local init = jsonc.stringify({ slots = slots })

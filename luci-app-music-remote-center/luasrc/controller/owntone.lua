@@ -22,6 +22,7 @@ function index()
     entry({"admin", "multimedia", "owntone", "get_softvol"}, call("action_get_softvol")).leaf = true
     entry({"admin", "multimedia", "owntone", "set_softvol"}, call("action_set_softvol")).leaf = true
     entry({"admin", "multimedia", "owntone", "playlist"}, call("action_playlist")).leaf = true
+    entry({"admin", "multimedia", "owntone", "playlist_test"}, call("action_playlist_test")).leaf = true
     entry({"admin", "multimedia", "owntone", "fifo_usage"}, call("action_fifo_usage")).leaf = true
 end
 
@@ -880,7 +881,6 @@ function action_playlist()
         http.write_json({ ok = false, error = "未找到 owntone 配置节" })
         return
     end
-
     local function norm(v)
         v = tostring(v or ""):gsub("^%s+", ""):gsub("%s+$", "")
         if v == "*" then return "" end
@@ -899,48 +899,54 @@ function action_playlist()
             local hh   = norm(http.formvalue("ps" .. i .. "_hour"))
             local mm   = norm(http.formvalue("ps" .. i .. "_min"))
             local lst  = norm(http.formvalue("ps" .. i .. "_list"))
+            local smode = norm(http.formvalue("ps" .. i .. "_stop_mode"))
+            local smins = tonumber(norm(http.formvalue("ps" .. i .. "_stop_mins")))
+            local shh   = norm(http.formvalue("ps" .. i .. "_stop_hour"))
+            local smm   = norm(http.formvalue("ps" .. i .. "_stop_min"))
 
             if mon == "" and mday == "" and wday == "" and hh == "" and mm == "" then
-                http.prepare_content("application/json")
-                http.write_json({ ok = false, error = "定时 " .. i .. "：月/日/星期/时/分不能全为「全部」，请至少指定具体的「时」或「分」" })
-                return
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：月/日/星期/时/分不能全为「全部」" }); return
             end
             if hh == "" and mm == "" then
-                http.prepare_content("application/json")
-                http.write_json({ ok = false, error = "定时 " .. i .. "：「时」和「分」不能同时为「全部」（否则会每分钟重复触发）" })
-                return
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：「时」和「分」不能同时为「全部」" }); return
             end
             if mday ~= "" and wday ~= "" then
-                http.prepare_content("application/json")
-                http.write_json({ ok = false, error = "定时 " .. i .. "：「日」和「星期」互斥，不能同时指定，请将其中一项设为「全部」" })
-                return
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：「日」和「星期」互斥，不能同时指定" }); return
             end
             if mon ~= "" and mday ~= "" then
                 local mn, dn = tonumber(mon), tonumber(mday)
                 if mn and dn and max_days[mn] and dn > max_days[mn] then
-                    http.prepare_content("application/json")
-                    http.write_json({ ok = false, error = string.format("定时 %d：%d月没有 %d日，请修改日期", i, mn, dn) })
-                    return
+                    http.prepare_content("application/json"); http.write_json({ ok = false, error = string.format("定时 %d：%d月没有 %d日", i, mn, dn) }); return
+                end
+            end
+            if smode == "duration" and (not smins or smins < 1 or smins > 1440) then
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：退出时长须为 1 ~ 1440 分钟" }); return
+            elseif smode == "at_time" then
+                if shh == "" or smm == "" then
+                    http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：请选择退出播放的时和分" }); return
+                end
+                if hh ~= "" and mm ~= "" and hh == shh and mm == smm then
+                    http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：退出时间不能与开始时间相同" }); return
                 end
             end
             if lst == "" or (not lst:match("^/mnt") and not lst:match("^https?://")) then
-                http.prepare_content("application/json")
-                http.write_json({ ok = false, error = "定时 " .. i .. "：播放内容须为 /mnt/... 路径或 http(s):// 地址" })
-                return
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：播放内容须为 /mnt/... 路径或 http(s):// 地址" }); return
             end
             for _, prev in ipairs(enabled_slots) do
                 if overlap(prev.mon, mon) and overlap(prev.mday, mday) and overlap(prev.wday, wday)
                    and overlap(prev.hh, hh) and overlap(prev.mm, mm) then
-                    http.prepare_content("application/json")
-                    http.write_json({ ok = false, error = string.format("定时 %d 与 定时 %d 存在触发时间冲突，请错开时间或日期", prev.i, i) })
-                    return
+                    http.prepare_content("application/json"); http.write_json({ ok = false, error = string.format("定时 %d 与 定时 %d 存在触发时间冲突", prev.i, i) }); return
                 end
             end
             enabled_slots[#enabled_slots + 1] = { i = i, mon = mon, mday = mday, wday = wday, hh = hh, mm = mm }
         end
     end
 
-    local keys = { "en", "month", "mdays", "days", "hour", "min", "time", "list", "noautoplay" }
+    local keys = {
+        "en", "month", "mdays", "days", "hour", "min", "time",
+        "stop_mode", "stop_mins", "stop_hour", "stop_min",
+        "shuffle", "repeat", "list", "noautoplay"
+    }
     for i = 1, 4 do
         for _, k in ipairs(keys) do
             local f = "ps" .. i .. "_" .. k
@@ -953,6 +959,18 @@ function action_playlist()
     http.write_json({ ok = true })
 end
 
+function action_playlist_test()
+    local http = require "luci.http"
+    local sys = require "luci.sys"
+    local slot = tonumber(http.formvalue("slot"))
+    http.prepare_content("application/json")
+    if not slot or slot < 1 or slot > 4 then
+        http.write_json({ ok = false, error = "无效定时槽位" })
+        return
+    end
+    sys.call(string.format("/usr/bin/owntone-playsched.sh --run-slot %d >/dev/null 2>&1 &", slot))
+    http.write_json({ ok = true })
+end
 function action_fifo_usage()
     local out = luci.sys.exec("/usr/bin/fifo-usage /tmp/snapfifo 2>/dev/null") or ""
     local used, cap = out:match("^(%d+)%s+(%d+)")
