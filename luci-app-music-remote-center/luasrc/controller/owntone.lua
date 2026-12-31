@@ -822,6 +822,8 @@ function action_browse_dir()
     -- 转义单引号，避免 shell 注入
     local safe_path = path:gsub("'", "'\\''")
 
+    local include_files = (luci.http.formvalue("files") == "1")
+
     local dirs = {}
     local cmd = string.format(
         "find '%s' -mindepth 1 -maxdepth 1 -type d 2>/dev/null", safe_path)
@@ -834,6 +836,20 @@ function action_browse_dir()
         end
     end
     table.sort(dirs)
+
+    local files = {}
+    if include_files then
+        local fcmd = string.format(
+            "find '%s' -mindepth 1 -maxdepth 1 -type f 2>/dev/null", safe_path)
+        local fout = sys.exec(fcmd) or ""
+        for line in fout:gmatch("[^\r\n]+") do
+            local name = line:match("([^/]+)$")
+            if name and name ~= "" and not name:match("^%.") then
+                table.insert(files, name)
+            end
+        end
+        table.sort(files)
+    end
 
     -- 上级目录
     local parent = nil
@@ -849,7 +865,8 @@ function action_browse_dir()
         success = true,
         path    = path,
         parent  = parent,
-        dirs    = dirs
+        dirs    = dirs,
+        files   = files
     })
 end
 

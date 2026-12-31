@@ -9,9 +9,27 @@ clear_queue() { curl -s -m 5 -X PUT "$API/api/queue/clear" >/dev/null 2>&1; }
 play_file() {
 	local list="$1"
 	[ -n "$list" ] || return 1
-	curl -s -m 8 -X POST "$API/api/queue/items/add" \
-		--data-urlencode "uris=file:$list" \
-		--data-urlencode "play=true" >/dev/null 2>&1
+	case "$list" in
+		http://*|https://*)
+			curl -s -m 8 -X POST "$API/api/queue/items/add" \
+				--data-urlencode "uris=$list" \
+				--data-urlencode "play=true" >/dev/null 2>&1
+			;;
+		*)
+			if [ -d "$list" ]; then
+				local dir_clean="${list%/}"
+				local esc_dir
+				esc_dir=$(printf '%s' "$dir_clean" | sed 's/\\/\\\\/g; s/"/\\"/g')
+				curl -s -m 8 -X POST "$API/api/queue/items/add" \
+					--data-urlencode "expression=path starts with \"$esc_dir/\"" \
+					--data-urlencode "play=true" >/dev/null 2>&1
+			else
+				curl -s -m 8 -X POST "$API/api/queue/items/add" \
+					--data-urlencode "uris=file:$list" \
+					--data-urlencode "play=true" >/dev/null 2>&1
+			fi
+			;;
+	esac
 }
 
 while :; do
@@ -38,7 +56,7 @@ while :; do
 		[ "$last" = "$(date +%F) $now" ] && continue
 		echo "$(date +%F) $now" > "$marker"
 		list=$(cfg "ps${i}_list")
-		logger -t audiomix "scheduled playlist $i: $list"
+		logger -t audiomix "scheduled playback $i: $list"
 		noauto=$(cfg "ps${i}_noautoplay")
 		oldauto=""
 		if [ "$noauto" = "1" ]; then

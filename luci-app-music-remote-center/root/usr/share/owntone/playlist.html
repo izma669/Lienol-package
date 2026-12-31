@@ -1,9 +1,67 @@
+<style type="text/css">
+.ps-modal-mask {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.45); z-index: 9999;
+  display: none; align-items: center; justify-content: center;
+}
+.ps-modal {
+  background: #fff; border-radius: 6px; width: 560px; max-width: 94vw;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.28); overflow: hidden;
+  font-size: 13px; color: #333;
+}
+.ps-modal-hd {
+  padding: 10px 14px; background: #f5f7fa; border-bottom: 1px solid #e2e8f0;
+  display: flex; align-items: center; justify-content: space-between; font-weight: 600;
+}
+.ps-modal-path {
+  padding: 8px 14px; background: #fafcff; border-bottom: 1px solid #e8eef5;
+  font-family: Consolas, Monaco, monospace; font-size: 12px; color: #0b5ed7;
+  word-break: break-all;
+}
+.ps-modal-list {
+  max-height: 320px; overflow-y: auto; padding: 6px 0;
+}
+.ps-modal-item {
+  padding: 7px 14px; cursor: pointer; display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid #f3f5f8;
+}
+.ps-modal-item:hover { background: #eef5ff; }
+.ps-modal-item .ps-ico { flex: 0 0 20px; text-align: center; }
+.ps-modal-item .ps-name { flex: 1; word-break: break-all; }
+.ps-modal-empty { padding: 20px; text-align: center; color: #888; }
+.ps-modal-ft {
+  padding: 10px 14px; background: #f5f7fa; border-top: 1px solid #e2e8f0;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+</style>
 <div style="margin:4px 0 12px 0;padding:8px 10px;border:1px solid #cfe3f7;background:#f6fbff;border-radius:4px;font-size:12px;color:#555;line-height:1.7;">
-  <b>定时播放列表</b>：到点停止当前播放、清空队列并加载指定 M3U。可勾选“暂停自动播放音乐库”，避免定时歌单被自动播放覆盖。
+  <b>定时播放内容</b>：到点停止当前播放、清空队列并加载指定本地文件 / 目录（<code>/mnt/...</code>，支持 M3U、单曲、文件夹）或网络流（<code>http://</code> / <code>https://</code>）。可勾选“暂停自动播放”，避免定时内容被自动播放音乐库覆盖。
 </div>
 <div id="ps_rows"></div>
-<button type="button" class="cbi-button cbi-button-apply" onclick="audiomixApplyPlaylist()">应用定时歌单</button>
+<button type="button" class="cbi-button cbi-button-apply" onclick="audiomixApplyPlaylist()">应用定时播放</button>
 <div id="ps_status" style="color:#666;font-size:12px;margin-top:6px;"></div>
+
+<div id="ps_browse_mask" class="ps-modal-mask" onclick="if(event.target===this)psBrowseClose()">
+  <div class="ps-modal">
+    <div class="ps-modal-hd">
+      <span>选择播放内容（目录 / 歌单 / 音频）</span>
+      <button type="button" class="cbi-button" style="padding:2px 8px;" onclick="psBrowseClose()">关闭</button>
+    </div>
+    <div class="ps-modal-path" id="ps_browse_path">/mnt</div>
+    <div class="ps-modal-list" id="ps_browse_list"></div>
+    <div class="ps-modal-ft">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="cbi-button" onclick="psBrowseLoad('/mnt')">回到 /mnt</button>
+        <button type="button" class="cbi-button" onclick="psBrowsePickHttp()">输入 http://</button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="cbi-button cbi-button-apply" onclick="psBrowseUseCurrentDir()">选择当前目录</button>
+        <button type="button" class="cbi-button" onclick="psBrowseClose()">取消</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script type="text/javascript">
 (function(){
   var TIMES=[''];
@@ -12,12 +70,13 @@
   function timeOpts(){return TIMES.map(function(x){return '<option value="'+x+'">'+(x===''?'(未设置)':x)+'</option>';}).join('');}
   function row(i){
     var h='<div style="display:flex;align-items:center;gap:8px;white-space:nowrap;overflow-x:auto;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed #eee;font-size:13px;">';
-    h+='<label style="display:flex;align-items:center;gap:4px;font-weight:bold;min-width:96px;"><input type="checkbox" id="ps'+i+'_en"> 歌单 '+i+'</label>';
+    h+='<label style="display:flex;align-items:center;gap:4px;font-weight:bold;min-width:80px;"><input type="checkbox" id="ps'+i+'_en"> 定时 '+i+'</label>';
     h+='<span style="color:#666;font-size:12px;">时间</span><select id="ps'+i+'_time" style="width:86px;height:26px;">'+timeOpts()+'</select>';
     h+='<span style="color:#666;font-size:12px;">星期</span><span style="display:flex;gap:4px;align-items:center;">';
     for(var d=1;d<=7;d++) h+='<label style="display:flex;align-items:center;gap:1px;"><input type="checkbox" id="ps'+i+'_d'+d+'">'+DAYS[d-1]+'</label>';
     h+='</span><span style="color:#666;font-size:12px;">每月</span><input id="ps'+i+'_mdays" placeholder="1,15(空=每天)" style="width:110px;height:24px;border:1px solid #ccc;border-radius:3px;" />';
-    h+='<span style="color:#666;font-size:12px;">歌单</span><input id="ps'+i+'_list" placeholder="/mnt/.../睡眠.m3u" style="width:300px;height:24px;border:1px solid #ccc;border-radius:3px;" />';
+    h+='<span style="color:#666;font-size:12px;">播放内容</span><input id="ps'+i+'_list" placeholder="/mnt/... 或 http://..." style="width:280px;height:24px;border:1px solid #ccc;border-radius:3px;" />';
+    h+='<button type="button" class="cbi-button" style="height:26px;line-height:24px;padding:0 8px;" onclick="psBrowseOpen('+i+')">浏览</button>';
     h+='<label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#555;"><input type="checkbox" id="ps'+i+'_noauto"> 暂停自动播放</label></div>';
     return h;
   }
@@ -27,6 +86,114 @@
   function setVal(id,v){var e=document.getElementById(id);if(e)e.value=v||'';}
   var INIT=__INIT__;
   (INIT.slots||[]).forEach(function(x){var i=x.i;chk('ps'+i+'_en',x.en==='1');setSel('ps'+i+'_time',x.time||'');(x.days||'').split(',').forEach(function(d){if(d)chk('ps'+i+'_d'+d,true);});setVal('ps'+i+'_mdays',x.mdays);setVal('ps'+i+'_list',x.list);chk('ps'+i+'_noauto',x.noauto==='1');});
+
+  var psCurSlot=1, psCurPath='/mnt';
+  function fileIcon(name){
+    var low=(name||'').toLowerCase();
+    if(/\.(m3u8?|pls)$/.test(low)) return '📋';
+    if(/\.(mp3|flac|wav|m4a|aac|ogg|opus|wma|ape|alac|dsf|dff)$/.test(low)) return '🎵';
+    return '📄';
+  }
+  function normalizeStartPath(v){
+    v=(v||'').trim();
+    if(!v || /^https?:\/\//i.test(v) || v.indexOf('/mnt')!==0) return '/mnt';
+    if(/\.[A-Za-z0-9]{1,5}$/.test(v)){
+      var idx=v.lastIndexOf('/');
+      if(idx>0) v=v.substring(0,idx);
+    }
+    return v.indexOf('/mnt')===0 ? v : '/mnt';
+  }
+  window.psBrowseOpen=function(slot){
+    psCurSlot=slot;
+    var inp=document.getElementById('ps'+slot+'_list');
+    psCurPath=normalizeStartPath(inp?inp.value:'');
+    var mask=document.getElementById('ps_browse_mask');
+    if(mask) mask.style.display='flex';
+    psBrowseLoad(psCurPath);
+  };
+  window.psBrowseClose=function(){
+    var mask=document.getElementById('ps_browse_mask');
+    if(mask) mask.style.display='none';
+  };
+  window.psBrowseApplyValue=function(val){
+    var inp=document.getElementById('ps'+psCurSlot+'_list');
+    if(inp){ inp.value=val; inp.focus(); }
+    psBrowseClose();
+  };
+  window.psBrowseUseCurrentDir=function(){
+    psBrowseApplyValue(psCurPath);
+  };
+  window.psBrowsePickHttp=function(){
+    var inp=document.getElementById('ps'+psCurSlot+'_list');
+    var cur=(inp&&inp.value&&/^https?:\/\//i.test(inp.value.trim()))?inp.value.trim():'http://';
+    var url=window.prompt('请输入 HTTP / HTTPS 音频流或歌单地址：', cur);
+    if(url!==null){
+      url=url.trim();
+      if(url) psBrowseApplyValue(url);
+    }
+  };
+  window.psBrowseLoad=function(path){
+    var listEl=document.getElementById('ps_browse_list');
+    var pathEl=document.getElementById('ps_browse_path');
+    if(listEl) listEl.innerHTML='<div class="ps-modal-empty">加载中…</div>';
+    var xhr=new XMLHttpRequest();
+    xhr.open('POST','/cgi-bin/luci/admin/multimedia/owntone/browse_dir',true);
+    xhr.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
+    xhr.setRequestHeader('X-Requested-With','XMLHttpRequest');
+    xhr.onreadystatechange=function(){
+      if(xhr.readyState!==4) return;
+      if(xhr.status!==200){
+        if(listEl) listEl.innerHTML='<div class="ps-modal-empty">加载失败 (HTTP '+xhr.status+')</div>';
+        return;
+      }
+      var res;
+      try{ res=JSON.parse(xhr.responseText); }catch(e){
+        if(listEl) listEl.innerHTML='<div class="ps-modal-empty">解析响应失败</div>';
+        return;
+      }
+      if(!res||!res.success){
+        if(listEl) listEl.innerHTML='<div class="ps-modal-empty">无法读取目录</div>';
+        return;
+      }
+      psCurPath=res.path||'/mnt';
+      if(pathEl) pathEl.textContent=psCurPath;
+      if(!listEl) return;
+      listEl.innerHTML='';
+      function addItem(ico, text, onClick){
+        var div=document.createElement('div');
+        div.className='ps-modal-item';
+        var s1=document.createElement('span'); s1.className='ps-ico'; s1.textContent=ico;
+        var s2=document.createElement('span'); s2.className='ps-name'; s2.textContent=text;
+        div.appendChild(s1); div.appendChild(s2);
+        div.onclick=onClick;
+        listEl.appendChild(div);
+      }
+      if(res.parent){
+        addItem('↩', '.. (上级目录)', function(){ psBrowseLoad(res.parent); });
+      }
+      var dirs=res.dirs||[], files=res.files||[];
+      for(var i=0;i<dirs.length;i++){
+        (function(name){
+          var full=psCurPath.replace(/\/+$/,'')+'/'+name;
+          addItem('📁', name, function(){ psBrowseLoad(full); });
+        })(dirs[i]);
+      }
+      for(var j=0;j<files.length;j++){
+        (function(name){
+          var full=psCurPath.replace(/\/+$/,'')+'/'+name;
+          addItem(fileIcon(name), name, function(){ psBrowseApplyValue(full); });
+        })(files[j]);
+      }
+      if(dirs.length===0 && files.length===0){
+        var emp=document.createElement('div');
+        emp.className='ps-modal-empty';
+        emp.textContent='（此目录下没有子目录或文件）';
+        listEl.appendChild(emp);
+      }
+    };
+    xhr.send('path='+encodeURIComponent(path||'/mnt')+'&files=1');
+  };
+
   window.audiomixApplyPlaylist=function(){
     var p={};
     for(var i=1;i<=4;i++){
@@ -35,7 +202,7 @@
       var ds=[];for(var d=1;d<=7;d++)if(document.getElementById('ps'+i+'_d'+d).checked)ds.push(d);
       p['ps'+i+'_days']=ds.join(',');
       p['ps'+i+'_mdays']=document.getElementById('ps'+i+'_mdays').value.replace(/\s/g,'');
-      p['ps'+i+'_list']=document.getElementById('ps'+i+'_list').value;
+      p['ps'+i+'_list']=document.getElementById('ps'+i+'_list').value.trim();
       p['ps'+i+'_noautoplay']=document.getElementById('ps'+i+'_noauto').checked?'1':'0';
     }
     var body=Object.keys(p).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(p[k]);}).join('&');
