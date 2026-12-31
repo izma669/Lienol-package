@@ -15,9 +15,10 @@
 .ps-tbl tr.ps-tr-off td { color: #888; }
 .ps-tbl tr.ps-tr-active { background: #f2fbf5; }
 .ps-badge {
-  display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 11px;
-  background: #eef4ff; color: #0b5ed7; border: 1px solid #cfe0fc; white-space: nowrap; margin-right: 4px;
+  display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 11px; line-height: 1.4;
+  background: #eef4ff; color: #0b5ed7; border: 1px solid #cfe0fc; white-space: nowrap; margin-right: 3px;
 }
+.ps-mode-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ps-badge-gray { background: #f1f3f5; color: #666; border-color: #dee2e6; }
 .ps-badge-green { background: #e6f6ec; color: #1a7f37; border-color: #b7e4c7; }
 .ps-badge-warn { background: #fff3cd; color: #856404; border-color: #ffeeba; }
@@ -95,10 +96,10 @@
 <table class="ps-tbl">
   <thead>
     <tr>
-      <th style="width:105px;">任务</th>
-      <th style="width:100px;">生效日期</th>
-      <th style="width:155px;">播放时间段</th>
-      <th style="width:235px;">播放模式与音量/守护</th>
+      <th style="width:88px;">任务</th>
+      <th style="width:82px;">生效日期</th>
+      <th style="width:142px;">播放时间段</th>
+      <th style="width:310px;">播放模式与音量/守护</th>
       <th>播放内容</th>
       <th style="width:114px;text-align:right;">操作</th>
     </tr>
@@ -421,9 +422,9 @@
       var cls=(chk.badRows[i]?'ps-tr-err':(isAct?'ps-tr-active':(!s.en?'ps-tr-off':'')));
       html+='<tr class="'+cls+'">';
       html+='<td><label style="display:flex;align-items:center;gap:5px;font-weight:600;cursor:pointer;white-space:nowrap;"><input type="checkbox" '+(s.en?'checked':'')+' onchange="psToggleSlot('+i+',this.checked)" /> 定时 '+i+(isAct?' <span title="当前时间段生效中" style="color:#1a7f37;font-size:12px;line-height:1;">&#9654;</span>':'')+'</label></td>';
-      html+='<td>'+esc(fmtDate(s))+'</td>';
-      html+='<td>'+fmtWindow(s)+'</td>';
-      html+='<td>'+fmtMode(s)+'</td>';
+      html+='<td style="white-space:nowrap;">'+esc(fmtDate(s))+'</td>';
+      html+='<td style="white-space:nowrap;">'+fmtWindow(s)+'</td>';
+      html+='<td class="ps-mode-cell">'+fmtMode(s)+'</td>';
       html+='<td><div class="ps-path-cell" title="'+esc(s.list)+'">'+(s.list?esc(s.list):'<span style="color:#aaa;">（未设置播放内容）</span>')+'</div></td>';
       html+='<td style="text-align:right;white-space:nowrap;">'
           +'<button type="button" class="cbi-button cbi-button-action" style="padding:2px 10px;" onclick="psEditOpen('+i+')">设置</button> '
