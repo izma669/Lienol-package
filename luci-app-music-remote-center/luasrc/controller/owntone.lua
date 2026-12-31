@@ -972,6 +972,14 @@ function action_playlist()
             if lst == "" or (not lst:match("^/mnt") and not lst:match("^https?://")) then
                 http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：播放内容须为 /mnt/... 路径或 http(s):// 地址" }); return
             end
+            local vmode = norm(http.formvalue("ps" .. i .. "_vol_mode"))
+            local vval  = tonumber(norm(http.formvalue("ps" .. i .. "_vol_val")))
+            if vmode ~= "" and vmode ~= "max" and vmode ~= "min" and vmode ~= "lock" then
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：无效的音量控制模式" }); return
+            end
+            if vmode ~= "" and (not vval or vval < 0 or vval > 100 or math.floor(vval) ~= vval) then
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：owntone_vol 音量百分比须为 0 ~ 100 的整数" }); return
+            end
 
             local cur = { i = i, mon = mon, mday = mday, wday = wday, smin = smin, emin = emin,
                 label = string.format("%02d:%02d~%02d:%02d", shn, smn, ehn, emn) }
@@ -989,7 +997,7 @@ function action_playlist()
     local keys = {
         "en", "month", "mdays", "days", "hour", "min", "time",
         "end_hour", "end_min", "stop_mode", "stop_mins", "stop_hour", "stop_min",
-        "shuffle", "repeat", "recover", "list", "noautoplay"
+        "shuffle", "repeat", "recover", "vol_mode", "vol_val", "list", "noautoplay"
     }
     for i = 1, 4 do
         for _, k in ipairs(keys) do

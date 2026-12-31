@@ -651,6 +651,8 @@ function plsched.cfgvalue(self, section)
 			shuffle   = g("ps" .. i .. "_shuffle", ""),
 			repeat_m  = g("ps" .. i .. "_repeat", "all"),
 			recover   = g("ps" .. i .. "_recover", "1"),
+			vol_mode  = g("ps" .. i .. "_vol_mode", ""),
+			vol_val   = g("ps" .. i .. "_vol_val", "30"),
 			list      = g("ps" .. i .. "_list", ""),
 			noauto    = g("ps" .. i .. "_noautoplay", "1")
 		}

@@ -98,7 +98,7 @@
       <th style="width:105px;">任务</th>
       <th style="width:100px;">生效日期</th>
       <th style="width:155px;">播放时间段</th>
-      <th style="width:205px;">播放模式与守护</th>
+      <th style="width:235px;">播放模式与音量/守护</th>
       <th>播放内容</th>
       <th style="width:114px;text-align:right;">操作</th>
     </tr>
@@ -158,7 +158,7 @@
       </div>
 
       <div class="ps-grp">
-        <div class="ps-grp-title">3. 播放模式与防崩溃守护</div>
+        <div class="ps-grp-title">3. 播放模式、音量控制与防崩溃守护</div>
         <div class="ps-line">
           <span class="ps-lbl">播放顺序</span>
           <select class="ps-sel" id="pe_shuffle">
@@ -173,6 +173,24 @@
             <option value="off">不循环（播完停止）</option>
             <option value="">保持当前设置</option>
           </select>
+        </div>
+        <div class="ps-line">
+          <span class="ps-lbl">自身音量</span>
+          <select class="ps-sel" id="pe_vol_mode" onchange="psToggleVolFields();psModalValidate();">
+            <option value="">不控制 owntone_vol</option>
+            <option value="max">音量小于等于（限制上限 ≤）</option>
+            <option value="min">音量大于等于（保底下限 ≥）</option>
+            <option value="lock">锁定音量（固定 =）</option>
+          </select>
+          <span id="pe_vol_val_wrap" style="display:none;align-items:center;gap:6px;">
+            <input type="number" id="pe_vol_val" min="0" max="100" style="width:68px;height:26px;" oninput="psModalValidate()" />
+            <span style="font-size:12px;color:#555;">%</span>
+            <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetVol(10)">10%</button>
+            <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetVol(20)">20%</button>
+            <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetVol(30)">30%</button>
+            <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetVol(50)">50%</button>
+            <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetVol(70)">70%</button>
+          </span>
         </div>
         <div class="ps-line">
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#1a7f37;font-weight:600;">
@@ -275,7 +293,7 @@
   var ACTIVE_SLOT = Number(INIT.active_slot || 0);
   var SLOTS={};
   for(var k=1;k<=4;k++){
-    SLOTS[k]={i:k,en:false,month:'',mdays:'',days:'',hour:'08',min:'00',end_hour:'12',end_min:'00',shuffle:'',repeat_m:'all',recover:true,list:'',noauto:true};
+    SLOTS[k]={i:k,en:false,month:'',mdays:'',days:'',hour:'08',min:'00',end_hour:'12',end_min:'00',shuffle:'',repeat_m:'all',recover:true,vol_mode:'',vol_val:'30',list:'',noauto:true};
   }
   (INIT.slots||[]).forEach(function(x){
     var i=x.i; if(!SLOTS[i]) return;
@@ -304,6 +322,8 @@
       shuffle:  x.shuffle||'',
       repeat_m: (x.repeat_m!==undefined)?x.repeat_m:'all',
       recover:  x.recover!=='0',
+      vol_mode: x.vol_mode||'',
+      vol_val:  (x.vol_val!==undefined && x.vol_val!=='')?String(x.vol_val):'30',
       list:     (x.list||'').trim(),
       noauto:   x.noauto!=='0'
     };
@@ -332,6 +352,13 @@
         var mn=Number(s.month), dn=Number(s.mdays);
         if(MAX_DAYS[mn] && dn>MAX_DAYS[mn]){
           errs.push('定时 '+i+'：'+mn+'月没有 '+dn+'日，请修改日期。');
+          badRows[i]=true;
+        }
+      }
+      if(s.vol_mode==='max' || s.vol_mode==='min' || s.vol_mode==='lock'){
+        var vv=Number(s.vol_val);
+        if(s.vol_val==='' || isNaN(vv) || vv<0 || vv>100 || Math.floor(vv)!==vv){
+          errs.push('定时 '+i+'：owntone_vol 音量百分比须为 0 ~ 100 的整数。');
           badRows[i]=true;
         }
       }
@@ -376,6 +403,9 @@
     if(s.repeat_m==='all') tags.push('<span class="ps-badge">列表循环</span>');
     else if(s.repeat_m==='single') tags.push('<span class="ps-badge">单曲循环</span>');
     else if(s.repeat_m==='off') tags.push('<span class="ps-badge">播完停止</span>');
+    if(s.vol_mode==='max') tags.push('<span class="ps-badge ps-badge-warn">音量≤'+esc(s.vol_val)+'%</span>');
+    else if(s.vol_mode==='min') tags.push('<span class="ps-badge ps-badge-warn">音量≥'+esc(s.vol_val)+'%</span>');
+    else if(s.vol_mode==='lock') tags.push('<span class="ps-badge ps-badge-warn">锁定'+esc(s.vol_val)+'%</span>');
     if(s.recover) tags.push('<span class="ps-badge ps-badge-green">断播恢复</span>');
     if(s.noauto) tags.push('<span class="ps-badge ps-badge-warn">暂停自动播</span>');
     return tags.length ? tags.join('') : '<span class="ps-badge ps-badge-gray">默认模式</span>';
@@ -419,6 +449,15 @@
   };
 
   var editIdx=1;
+  window.psToggleVolFields=function(){
+    var vm=document.getElementById('pe_vol_mode').value;
+    var w=document.getElementById('pe_vol_val_wrap');
+    if(w) w.style.display=vm?'inline-flex':'none';
+  };
+  window.psSetVol=function(v){
+    document.getElementById('pe_vol_val').value=String(v);
+    psModalValidate();
+  };
   window.psAddDur=function(mins){
     var sh=Number(document.getElementById('pe_hour').value)||0;
     var sm=Number(document.getElementById('pe_min').value)||0;
@@ -457,6 +496,8 @@
       shuffle:  document.getElementById('pe_shuffle').value,
       repeat_m: document.getElementById('pe_repeat').value,
       recover:  document.getElementById('pe_recover').checked,
+      vol_mode: document.getElementById('pe_vol_mode').value,
+      vol_val:  (document.getElementById('pe_vol_val').value||'').trim(),
       list:     (document.getElementById('pe_list').value||'').trim(),
       noauto:   document.getElementById('pe_noauto').checked
     };
@@ -494,6 +535,9 @@
     document.getElementById('pe_shuffle').value=s.shuffle||'';
     document.getElementById('pe_repeat').value=(s.repeat_m!==undefined)?s.repeat_m:'all';
     document.getElementById('pe_recover').checked=(s.recover!==false);
+    document.getElementById('pe_vol_mode').value=s.vol_mode||'';
+    document.getElementById('pe_vol_val').value=(s.vol_val!==undefined && s.vol_val!=='')?s.vol_val:'30';
+    psToggleVolFields();
     document.getElementById('pe_list').value=s.list||'';
     document.getElementById('pe_noauto').checked=!!s.noauto;
     psModalValidate();
@@ -537,6 +581,8 @@
       p['ps'+i+'_shuffle']=s.shuffle;
       p['ps'+i+'_repeat']=s.repeat_m;
       p['ps'+i+'_recover']=s.recover?'1':'0';
+      p['ps'+i+'_vol_mode']=s.vol_mode||'';
+      p['ps'+i+'_vol_val']=s.vol_val||'30';
       p['ps'+i+'_list']=s.list;
       p['ps'+i+'_noautoplay']=s.noauto?'1':'0';
     }

@@ -95,6 +95,80 @@ find_playlist_uri() {
 	' 2>/dev/null
 }
 
+
+get_softvol_card() {
+	local conf=/etc/asound.conf card="" num=""
+	if [ -f "$conf" ]; then
+		card="$(sed -n '/pcm\.owntone_vol/,/^}/ s/.*card[[:space:]]\+\([^[:space:];}]*\).*/\1/p' "$conf" 2>/dev/null | head -n 1)"
+	fi
+	if [ -n "$card" ]; then
+		case "$card" in
+			*[!0-9]*) num="$(sed -n "s/^ *\([0-9][0-9]*\) \[$card[[:space:]]*\].*/\1/p" /proc/asound/cards 2>/dev/null | head -n 1)" ;;
+			*) num="$card" ;;
+		esac
+	fi
+	[ -n "$num" ] || num="$(sed -n 's/^ *\([0-9][0-9]*\) \[Loopback.*/\1/p' /proc/asound/cards 2>/dev/null | head -n 1)"
+	[ -n "$num" ] || num=0
+	echo "$num"
+}
+
+get_owntone_vol() {
+	local v
+	v="$(curl -s -m 3 "$(api_url)/api/player" 2>/dev/null | sed -n 's/.*"volume"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+	if [ -z "$v" ]; then
+		local card
+		card="$(get_softvol_card)"
+		v="$(amixer -c "$card" sget owntone_vol 2>/dev/null | sed -n 's/.*\[\([0-9][0-9]*\)%\].*/\1/p' | head -n 1)"
+	fi
+	echo "$v"
+}
+
+set_owntone_vol() {
+	local v="$1" card
+	case "$v" in ''|*[!0-9]*) return 1 ;; esac
+	[ "$v" -gt 100 ] && v=100
+	card="$(get_softvol_card)"
+	curl -s -m 3 -X PUT "$(api_url)/api/player/volume?volume=${v}" >/dev/null 2>&1 || true
+	amixer -c "$card" sset owntone_vol "${v}%" unmute >/dev/null 2>&1 || true
+}
+
+enforce_slot_volume() {
+	local i="$1" vmode="$2" vval="$3"
+	[ -n "$vmode" ] || vmode="$(cfg "ps${i}_vol_mode")"
+	[ -n "$vval" ]  || vval="$(cfg "ps${i}_vol_val")"
+	case "$vmode" in
+		max|min|lock) ;;
+		*) return 0 ;;
+	esac
+	case "$vval" in ''|*[!0-9]*) return 0 ;; esac
+	[ "$vval" -gt 100 ] && vval=100
+
+	local cur
+	cur="$(get_owntone_vol)"
+	case "$cur" in ''|*[!0-9]*) cur="" ;; esac
+
+	case "$vmode" in
+		max)
+			if [ -z "$cur" ] || [ "$cur" -gt "$vval" ]; then
+				set_owntone_vol "$vval"
+				logger -t owntone "playsched: 定时 $i 音量上限控制 owntone_vol ${cur:-?}% -> ${vval}% (<= ${vval}%)"
+			fi
+			;;
+		min)
+			if [ -z "$cur" ] || [ "$cur" -lt "$vval" ]; then
+				set_owntone_vol "$vval"
+				logger -t owntone "playsched: 定时 $i 音量下限控制 owntone_vol ${cur:-?}% -> ${vval}% (>= ${vval}%)"
+			fi
+			;;
+		lock)
+			if [ -z "$cur" ] || [ "$cur" -ne "$vval" ]; then
+				set_owntone_vol "$vval"
+				logger -t owntone "playsched: 定时 $i 音量锁定 owntone_vol ${cur:-?}% -> ${vval}%"
+			fi
+			;;
+	esac
+}
+
 apply_play_mode() {
 	local i="$1" shuf rep
 	shuf="$(cfg "ps${i}_shuffle")"
@@ -260,8 +334,10 @@ eval_active_slot() {
 							local noa = g("ps" .. i .. "_noautoplay")
 							if noa == "" then noa = "1" end
 							local rep = g("ps" .. i .. "_repeat")
+							local vmode = g("ps" .. i .. "_vol_mode")
+							local vval  = g("ps" .. i .. "_vol_val")
 							local win_key = string.format("%d_%s_%02d:%02d-%02d:%02d", i, win_day, shn, smn, ehn, emn)
-							io.write(string.format("%d|%s|%s|%s|%s|%s", i, win_key, rec, noa, rep, list))
+							io.write(string.format("%d|%s|%s|%s|%s|%s|%s|%s", i, win_key, rec, noa, rep, vmode, vval, list))
 							return
 						end
 					end
@@ -290,8 +366,11 @@ run_slot() {
 	stop_play
 	clear_queue
 	apply_play_mode "$i"
+	enforce_slot_volume "$i"
 	play_file "$list"
-	return $?
+	local rc=$?
+	enforce_slot_volume "$i"
+	return $rc
 }
 
 if [ "$1" = "--is-active" ]; then
@@ -299,6 +378,15 @@ if [ "$1" = "--is-active" ]; then
 	if [ -n "$hit" ]; then
 		noa="$(printf '%s' "$hit" | cut -d'|' -f4)"
 		[ "$noa" = "1" ] && exit 0
+	fi
+	exit 1
+fi
+
+if [ "$1" = "--has-vol-rule" ]; then
+	hit="$(eval_active_slot)"
+	if [ -n "$hit" ]; then
+		vm="$(printf '%s' "$hit" | cut -d'|' -f6)"
+		case "$vm" in max|min|lock) exit 0 ;; esac
 	fi
 	exit 1
 fi
@@ -352,7 +440,9 @@ while :; do
 	wkey="$(printf '%s' "$hit" | cut -d'|' -f2)"
 	rec="$(printf '%s' "$hit" | cut -d'|' -f3)"
 	rep="$(printf '%s' "$hit" | cut -d'|' -f5)"
-	list="$(printf '%s' "$hit" | cut -d'|' -f6-)"
+	vmode="$(printf '%s' "$hit" | cut -d'|' -f6)"
+	vval="$(printf '%s' "$hit" | cut -d'|' -f7)"
+	list="$(printf '%s' "$hit" | cut -d'|' -f8-)"
 
 	echo "$slot" > "$ACTIVE_FILE"
 
@@ -381,6 +471,9 @@ while :; do
 		sleep 10
 		continue
 	fi
+
+	# Enforce owntone_vol volume policy continuously during active window
+	enforce_slot_volume "$slot" "$vmode" "$vval"
 
 	# Case 2: Already inside active window — monitor crash/restart or unexpected stop
 	if [ "$rec" = "1" ]; then

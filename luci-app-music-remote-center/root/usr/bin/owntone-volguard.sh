@@ -38,6 +38,10 @@ apply_vol() {
 # 单次：遍历 4 个时段，命中就锁定并退出
 guard_once() {
 	[ "$(cfg volguard_enabled)" = "1" ] || return 0
+	# 若定时播放时间段本身配置了 owntone_vol 音量规则，优先由定时播放接管，避免冲突
+	if [ -x /usr/bin/owntone-playsched.sh ] && /usr/bin/owntone-playsched.sh --has-vol-rule; then
+		return 0
+	fi
 
 	local now dow i s e v t d sm em
 	now=$(( $(nz "$(date +%H)") * 60 + $(nz "$(date +%M)") ))
