@@ -1,6 +1,6 @@
 <style type="text/css">
 .ps-tbl {
-  width: 100%; border-collapse: collapse; margin: 6px 0 10px 0; font-size: 13px;
+  width: 100%; table-layout: fixed; border-collapse: collapse; margin: 6px 0 10px 0; font-size: 13px;
   background: #fff; border: 1px solid #e2e8f0; border-radius: 4px;
 }
 .ps-tbl th {
@@ -21,7 +21,7 @@
 .ps-badge-green { background: #e6f6ec; color: #1a7f37; border-color: #b7e4c7; }
 .ps-badge-warn { background: #fff3cd; color: #856404; border-color: #ffeeba; }
 .ps-path-cell {
-  max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  width: 100%; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: Consolas, Monaco, monospace; font-size: 12px;
 }
 .ps-err-box {
@@ -94,12 +94,12 @@
 <table class="ps-tbl">
   <thead>
     <tr>
-      <th style="width:82px;">任务</th>
-      <th style="width:185px;">开始时间</th>
-      <th style="width:140px;">退出播放</th>
-      <th style="width:190px;">播放模式</th>
+      <th style="width:76px;">任务</th>
+      <th style="width:145px;">开始时间</th>
+      <th style="width:118px;">退出播放</th>
+      <th style="width:175px;">播放模式</th>
       <th>播放内容</th>
-      <th style="width:130px;text-align:right;">操作</th>
+      <th style="width:114px;text-align:right;">操作</th>
     </tr>
   </thead>
   <tbody id="ps_tbody"></tbody>
