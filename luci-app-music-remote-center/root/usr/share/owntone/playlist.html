@@ -390,7 +390,7 @@
       var isAct = (s.en && ACTIVE_SLOT === i);
       var cls=(chk.badRows[i]?'ps-tr-err':(isAct?'ps-tr-active':(!s.en?'ps-tr-off':'')));
       html+='<tr class="'+cls+'">';
-      html+='<td><label style="display:flex;align-items:center;gap:5px;font-weight:600;cursor:pointer;"><input type="checkbox" '+(s.en?'checked':'')+' onchange="psToggleSlot('+i+',this.checked)" /> 定时 '+i+(isAct?' <span class="ps-badge ps-badge-green">生效中</span>':'')+'</label></td>';
+      html+='<td><label style="display:flex;align-items:center;gap:5px;font-weight:600;cursor:pointer;white-space:nowrap;"><input type="checkbox" '+(s.en?'checked':'')+' onchange="psToggleSlot('+i+',this.checked)" /> 定时 '+i+(isAct?' <span title="当前时间段生效中" style="color:#1a7f37;font-size:12px;line-height:1;">&#9654;</span>':'')+'</label></td>';
       html+='<td>'+esc(fmtDate(s))+'</td>';
       html+='<td>'+fmtWindow(s)+'</td>';
       html+='<td>'+fmtMode(s)+'</td>';

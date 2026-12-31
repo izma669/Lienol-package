@@ -22,7 +22,7 @@ if [ "$mode" = "alsa" ]; then
 	else
 		card_label="声卡"
 	fi
-	printf '<div style="line-height:1.8;">ALSA 本地输出：<span style="color:%s;font-weight:bold;">%s</span> ｜ %s：<b>%s</b></div>' "$color" "$label" "$card_label" "$card"
+	printf '<div style="line-height:1.8;"><span style="color:%s;font-weight:bold;">%s</span> ｜ %s：<b>%s</b></div>' "$color" "$label" "$card_label" "$card"
 elif [ "$mode" = "http" ]; then
 	port=$(uci get owntone.@owntone[0].port 2>/dev/null)
 	[ -n "$port" ] || port=3689
