@@ -874,6 +874,7 @@ end
 function action_playlist()
     local http = require "luci.http"
     local uci = require("luci.model.uci").cursor()
+    local fs = require "nixio.fs"
     local sid = nil
     uci:foreach("owntone", "owntone", function(s) sid = s[".name"] end)
     if not sid then
@@ -887,7 +888,48 @@ function action_playlist()
         return v
     end
     local max_days = { [1]=31,[2]=29,[3]=31,[4]=30,[5]=31,[6]=30,[7]=31,[8]=31,[9]=30,[10]=31,[11]=30,[12]=31 }
-    local function overlap(a, b) return a == "" or b == "" or a == b end
+    local function overlap_val(a, b) return a == "" or b == "" or a == b end
+
+    -- Split [smin, emin) into non-wrapping daily segments for exact overlap testing
+    local function time_segs(smin, emin)
+        if smin < emin then
+            return { { smin, emin, 0 } }
+        else
+            return { { smin, 1440, 0 }, { 0, emin, 1 } }
+        end
+    end
+    local function shift_wday(w, d)
+        if w == "" then return "" end
+        local n = tonumber(w)
+        if not n then return "" end
+        return tostring(((n - 1 + d) % 7) + 1)
+    end
+    local function shift_mday(m, d)
+        if m == "" then return "" end
+        local n = tonumber(m)
+        if not n then return "" end
+        if d == 0 then return tostring(n) end
+        -- Conservative overlap check for next day
+        return tostring((n % 31) + 1)
+    end
+    local function windows_overlap(a, b)
+        local sa = time_segs(a.smin, a.emin)
+        local sb = time_segs(b.smin, b.emin)
+        for _, xa in ipairs(sa) do
+            for _, xb in ipairs(sb) do
+                if xa[1] < xb[2] and xb[1] < xa[2] then
+                    -- Time-of-day overlaps; check date filter overlap accounting for cross-midnight day shift
+                    local mon_ok = overlap_val(a.mon, b.mon)
+                    local wday_ok = overlap_val(shift_wday(a.wday, xa[3]), shift_wday(b.wday, xb[3]))
+                    local mday_ok = (xa[3] == xb[3]) and overlap_val(a.mday, b.mday) or overlap_val(shift_mday(a.mday, xa[3]), shift_mday(b.mday, xb[3]))
+                    if mon_ok and wday_ok and mday_ok then
+                        return true
+                    end
+                end
+            end
+        end
+        return false
+    end
 
     local enabled_slots = {}
     for i = 1, 4 do
@@ -898,17 +940,25 @@ function action_playlist()
             local wday = norm(http.formvalue("ps" .. i .. "_days"))
             local hh   = norm(http.formvalue("ps" .. i .. "_hour"))
             local mm   = norm(http.formvalue("ps" .. i .. "_min"))
+            local ehh  = norm(http.formvalue("ps" .. i .. "_end_hour"))
+            local emm  = norm(http.formvalue("ps" .. i .. "_end_min"))
+            if ehh == "" then ehh = norm(http.formvalue("ps" .. i .. "_stop_hour")) end
+            if emm == "" then emm = norm(http.formvalue("ps" .. i .. "_stop_min")) end
             local lst  = norm(http.formvalue("ps" .. i .. "_list"))
-            local smode = norm(http.formvalue("ps" .. i .. "_stop_mode"))
-            local smins = tonumber(norm(http.formvalue("ps" .. i .. "_stop_mins")))
-            local shh   = norm(http.formvalue("ps" .. i .. "_stop_hour"))
-            local smm   = norm(http.formvalue("ps" .. i .. "_stop_min"))
 
-            if mon == "" and mday == "" and wday == "" and hh == "" and mm == "" then
-                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：月/日/星期/时/分不能全为「全部」" }); return
+            local shn, smn = tonumber(hh), tonumber(mm)
+            local ehn, emn = tonumber(ehh), tonumber(emm)
+
+            if not shn or not smn then
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：请选择完整的开始时刻（时、分）" }); return
             end
-            if hh == "" and mm == "" then
-                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：「时」和「分」不能同时为「全部」" }); return
+            if not ehn or not emn then
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：请选择完整的结束时刻（时、分）" }); return
+            end
+            local smin = shn * 60 + smn
+            local emin = ehn * 60 + emn
+            if smin == emin then
+                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：结束时刻不能与开始时刻相同" }); return
             end
             if mday ~= "" and wday ~= "" then
                 http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：「日」和「星期」互斥，不能同时指定" }); return
@@ -919,33 +969,27 @@ function action_playlist()
                     http.prepare_content("application/json"); http.write_json({ ok = false, error = string.format("定时 %d：%d月没有 %d日", i, mn, dn) }); return
                 end
             end
-            if smode == "duration" and (not smins or smins < 1 or smins > 1440) then
-                http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：退出时长须为 1 ~ 1440 分钟" }); return
-            elseif smode == "at_time" then
-                if shh == "" or smm == "" then
-                    http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：请选择退出播放的时和分" }); return
-                end
-                if hh ~= "" and mm ~= "" and hh == shh and mm == smm then
-                    http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：退出时间不能与开始时间相同" }); return
-                end
-            end
             if lst == "" or (not lst:match("^/mnt") and not lst:match("^https?://")) then
                 http.prepare_content("application/json"); http.write_json({ ok = false, error = "定时 " .. i .. "：播放内容须为 /mnt/... 路径或 http(s):// 地址" }); return
             end
+
+            local cur = { i = i, mon = mon, mday = mday, wday = wday, smin = smin, emin = emin,
+                label = string.format("%02d:%02d~%02d:%02d", shn, smn, ehn, emn) }
             for _, prev in ipairs(enabled_slots) do
-                if overlap(prev.mon, mon) and overlap(prev.mday, mday) and overlap(prev.wday, wday)
-                   and overlap(prev.hh, hh) and overlap(prev.mm, mm) then
-                    http.prepare_content("application/json"); http.write_json({ ok = false, error = string.format("定时 %d 与 定时 %d 存在触发时间冲突", prev.i, i) }); return
+                if windows_overlap(prev, cur) then
+                    http.prepare_content("application/json")
+                    http.write_json({ ok = false, error = string.format("定时 %d (%s) 与 定时 %d (%s) 存在时间段重叠冲突", prev.i, prev.label, i, cur.label) })
+                    return
                 end
             end
-            enabled_slots[#enabled_slots + 1] = { i = i, mon = mon, mday = mday, wday = wday, hh = hh, mm = mm }
+            enabled_slots[#enabled_slots + 1] = cur
         end
     end
 
     local keys = {
         "en", "month", "mdays", "days", "hour", "min", "time",
-        "stop_mode", "stop_mins", "stop_hour", "stop_min",
-        "shuffle", "repeat", "list", "noautoplay"
+        "end_hour", "end_min", "stop_mode", "stop_mins", "stop_hour", "stop_min",
+        "shuffle", "repeat", "recover", "list", "noautoplay"
     }
     for i = 1, 4 do
         for _, k in ipairs(keys) do
@@ -955,10 +999,10 @@ function action_playlist()
         end
     end
     uci:commit("owntone")
+    fs.writefile("/var/run/owntone-playsched.reload", tostring(os.time()))
     http.prepare_content("application/json")
     http.write_json({ ok = true })
 end
-
 function action_playlist_test()
     local http = require "luci.http"
     local sys = require "luci.sys"

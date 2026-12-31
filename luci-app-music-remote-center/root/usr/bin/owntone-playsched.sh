@@ -1,13 +1,53 @@
 #!/bin/sh
-# Scheduled playback runner for OwnTone (file/dir/M3U/HTTP + play mode + scheduled auto-stop).
-API=http://127.0.0.1:3689
-cfg() { uci -q get "owntone.@owntone[0].$1"; }
-state=/var/run/owntone-playstate
-stopfile=/var/run/owntone-playstop
+# Window-based scheduled playback & crash/reboot recovery daemon for OwnTone.
+# Supports local file/dir/M3U/HTTP streams, cross-midnight windows, play mode,
+# automatic recovery after OwnTone crash/restart or router reboot, and auto-stop at window end.
 
-stop_play() { curl -s -m 5 -X PUT "$API/api/player/stop" >/dev/null 2>&1; }
-clear_queue() { curl -s -m 5 -X PUT "$API/api/queue/clear" >/dev/null 2>&1; }
-start_play() { curl -s -m 5 -X PUT "$API/api/player/play" >/dev/null 2>&1; }
+cfg() { uci -q get "owntone.@owntone[0].$1"; }
+get_port() {
+	local p
+	p="$(cfg port)"
+	case "$p" in ''|*[!0-9]*) p=3689 ;; esac
+	echo "$p"
+}
+api_url() { echo "http://127.0.0.1:$(get_port)"; }
+
+ACTIVE_FILE="/var/run/owntone-playsched.active"
+RELOAD_FLAG="/var/run/owntone-playsched.reload"
+PID_FILE="/var/run/owntone.pid"
+
+stop_play()   { curl -s -m 5 -X PUT "$(api_url)/api/player/stop" >/dev/null 2>&1; }
+clear_queue() { curl -s -m 5 -X PUT "$(api_url)/api/queue/clear" >/dev/null 2>&1; }
+start_play()  { curl -s -m 5 -X PUT "$(api_url)/api/player/play" >/dev/null 2>&1; }
+
+api_ready() {
+	curl -s -m 3 "$(api_url)/api/player" 2>/dev/null | grep -q '"state"'
+}
+
+library_ready() {
+	local lj
+	lj="$(curl -s -m 3 "$(api_url)/api/library" 2>/dev/null)"
+	echo "$lj" | grep -q '"updating": *false' || return 1
+	return 0
+}
+
+get_owntone_pid() {
+	local p=""
+	[ -f "$PID_FILE" ] && p="$(cat "$PID_FILE" 2>/dev/null | tr -d '\r\n')"
+	if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+		echo "$p"
+		return 0
+	fi
+	pidof owntone 2>/dev/null | awk '{print $1}'
+}
+
+get_player_state() {
+	curl -s -m 3 "$(api_url)/api/player" 2>/dev/null | sed -n 's/.*"state": *"\([^"]*\)".*/\1/p' | head -n 1
+}
+
+queue_count() {
+	curl -s -m 3 "$(api_url)/api/queue" 2>/dev/null | sed -n 's/.*"count": *\([0-9][0-9]*\).*/\1/p' | head -n 1
+}
 
 urlencode() {
 	STR="$1" lua -e '
@@ -24,24 +64,22 @@ owntone_expr_escape() {
 }
 
 add_by_expr() {
-	local expr="$1"
-	local enc
+	local expr="$1" enc
 	enc="$(urlencode "$expr")"
 	[ -n "$enc" ] || return 1
-	curl -s -m 10 -X POST "$API/api/queue/items/add?expression=${enc}&playback=start" 2>/dev/null
+	curl -s -m 10 -X POST "$(api_url)/api/queue/items/add?expression=${enc}&playback=start" 2>/dev/null
 }
 
 add_by_uri() {
-	local uri="$1"
-	local enc
+	local uri="$1" enc
 	enc="$(urlencode "$uri")"
 	[ -n "$enc" ] || return 1
-	curl -s -m 10 -X POST "$API/api/queue/items/add?uris=${enc}&playback=start" 2>/dev/null
+	curl -s -m 10 -X POST "$(api_url)/api/queue/items/add?uris=${enc}&playback=start" 2>/dev/null
 }
 
 find_playlist_uri() {
 	local target="$1"
-	curl -s -m 5 "$API/api/library/playlists" 2>/dev/null | TARGET="$target" lua -e '
+	curl -s -m 5 "$(api_url)/api/library/playlists" 2>/dev/null | TARGET="$target" lua -e '
 		local j = require "luci.jsonc"
 		local raw = io.read("*a") or ""
 		local d = j.parse(raw)
@@ -57,73 +95,17 @@ find_playlist_uri() {
 	' 2>/dev/null
 }
 
-queue_count() {
-	curl -s -m 5 "$API/api/queue" 2>/dev/null | sed -n 's/.*"count": *\([0-9][0-9]*\).*/\1/p' | head -n 1
-}
-
 apply_play_mode() {
-	local i="$1"
-	local shuf rep
+	local i="$1" shuf rep
 	shuf="$(cfg "ps${i}_shuffle")"
 	rep="$(cfg "ps${i}_repeat")"
 	case "$shuf" in
-		1) curl -s -m 5 -X PUT "$API/api/player/shuffle?state=true" >/dev/null 2>&1 ;;
-		0) curl -s -m 5 -X PUT "$API/api/player/shuffle?state=false" >/dev/null 2>&1 ;;
+		1) curl -s -m 5 -X PUT "$(api_url)/api/player/shuffle?state=true" >/dev/null 2>&1 ;;
+		0) curl -s -m 5 -X PUT "$(api_url)/api/player/shuffle?state=false" >/dev/null 2>&1 ;;
 	esac
 	case "$rep" in
-		all|single|off) curl -s -m 5 -X PUT "$API/api/player/repeat?state=$rep" >/dev/null 2>&1 ;;
+		all|single|off) curl -s -m 5 -X PUT "$(api_url)/api/player/repeat?state=$rep" >/dev/null 2>&1 ;;
 	esac
-}
-
-schedule_auto_stop() {
-	local i="$1"
-	local smode smins shh smm stop_ts
-	smode="$(cfg "ps${i}_stop_mode")"
-	rm -f "$stopfile"
-	case "$smode" in
-		duration)
-			smins="$(cfg "ps${i}_stop_mins")"
-			case "$smins" in ''|*[!0-9]*) smins=0 ;; esac
-			if [ "$smins" -ge 1 ] && [ "$smins" -le 1440 ]; then
-				stop_ts=$(( $(date +%s) + smins * 60 ))
-				printf '%s %s\n' "$stop_ts" "$i" > "$stopfile"
-				logger -t audiomix "scheduled auto-stop for slot $i in ${smins}m (ts=$stop_ts)"
-			fi
-			;;
-		at_time)
-			shh="$(cfg "ps${i}_stop_hour")"
-			smm="$(cfg "ps${i}_stop_min")"
-			if [ -n "$shh" ] && [ -n "$smm" ]; then
-				stop_ts="$(SHH="$shh" SMM="$smm" lua -e '
-					local now = os.time()
-					local t = os.date("*t", now)
-					t.hour = tonumber(os.getenv("SHH")) or 0
-					t.min  = tonumber(os.getenv("SMM")) or 0
-					t.sec  = 0
-					local target = os.time(t)
-					if target <= now then target = target + 86400 end
-					io.write(tostring(target))
-				' 2>/dev/null)"
-				if [ -n "$stop_ts" ]; then
-					printf '%s %s\n' "$stop_ts" "$i" > "$stopfile"
-					logger -t audiomix "scheduled auto-stop for slot $i at ${shh}:${smm} (ts=$stop_ts)"
-				fi
-			fi
-			;;
-	esac
-}
-
-check_auto_stop() {
-	[ -f "$stopfile" ] || return 0
-	local stop_ts slot now_ts
-	read -r stop_ts slot < "$stopfile" 2>/dev/null || return 0
-	case "$stop_ts" in ''|*[!0-9]*) rm -f "$stopfile"; return 0 ;; esac
-	now_ts="$(date +%s)"
-	if [ "$now_ts" -ge "$stop_ts" ]; then
-		rm -f "$stopfile"
-		stop_play
-		logger -t audiomix "scheduled auto-stop triggered for slot ${slot:-?}"
-	fi
 }
 
 play_file() {
@@ -162,8 +144,7 @@ play_file() {
 			;;
 		*)
 			if [ -d "$list" ]; then
-				local dir_clean="${list%/}"
-				local ed
+				local dir_clean="${list%/}" ed
 				ed="$(owntone_expr_escape "$dir_clean")"
 				add_by_expr "path starts with \"$ed/\"" >/dev/null
 			else
@@ -176,35 +157,154 @@ play_file() {
 	start_play
 	local cnt
 	cnt="$(queue_count)"
-	logger -t audiomix "scheduled playback queued=${cnt:-0}: $list"
+	logger -t owntone "playsched queued=${cnt:-0}: $list"
+	[ "${cnt:-0}" -gt 0 ] 2>/dev/null
+}
+
+# Evaluate all 4 slots in one fast Lua call using current local time.
+# Prints: "<slot>|<win_key>|<recover>|<noauto>|<repeat>|<list>" or empty if no window is active.
+eval_active_slot() {
+	lua -e '
+		local uci = require("luci.model.uci").cursor()
+		local sid = nil
+		uci:foreach("owntone", "owntone", function(s) sid = s[".name"] end)
+		if not sid then return end
+		local function g(k)
+			local v = uci:get("owntone", sid, k)
+			if not v then return "" end
+			v = tostring(v):gsub("^%s+", ""):gsub("%s+$", "")
+			if v == "*" then return "" end
+			return v
+		end
+		local function match_csv(cfg_val, num)
+			if cfg_val == "" then return true end
+			for tok in cfg_val:gmatch("[^,]+") do
+				if tonumber(tok) == num then return true end
+			end
+			return false
+		end
+		local function date_matches(mon_c, mday_c, wday_c, dt)
+			-- Lua wday: 1=Sun,2=Mon..7=Sat -> ISO 1=Mon..7=Sun
+			local iso_wday = (dt.wday == 1) and 7 or (dt.wday - 1)
+			if not match_csv(mon_c, dt.month) then return false end
+			if not match_csv(mday_c, dt.day) then return false end
+			if not match_csv(wday_c, iso_wday) then return false end
+			return true
+		end
+
+		local now = os.time()
+		local today = os.date("*t", now)
+		local yest  = os.date("*t", now - 86400)
+		local now_min = today.hour * 60 + today.min
+
+		for i = 1, 4 do
+			if g("ps" .. i .. "_en") == "1" then
+				local list = g("ps" .. i .. "_list")
+				local sh = g("ps" .. i .. "_hour")
+				local sm = g("ps" .. i .. "_min")
+				local t  = g("ps" .. i .. "_time")
+				if sh == "" and sm == "" and t:find(":") then
+					sh, sm = t:match("^(%d+):(%d+)$")
+					sh = sh or ""; sm = sm or ""
+				end
+				local eh = g("ps" .. i .. "_end_hour")
+				local em = g("ps" .. i .. "_end_min")
+				if eh == "" or em == "" then
+					-- Backwards compatibility with legacy stop_mode / stop_hour / stop_mins
+					local smode = g("ps" .. i .. "_stop_mode")
+					if smode == "at_time" then
+						eh = g("ps" .. i .. "_stop_hour")
+						em = g("ps" .. i .. "_stop_min")
+					elseif smode == "duration" then
+						local dm = tonumber(g("ps" .. i .. "_stop_mins"))
+						if dm and dm >= 1 and tonumber(sh) and tonumber(sm) then
+							local tot = (tonumber(sh) * 60 + tonumber(sm) + dm) % 1440
+							eh = string.format("%02d", math.floor(tot / 60))
+							em = string.format("%02d", tot % 60)
+						end
+					else
+						local oh = g("ps" .. i .. "_stop_hour")
+						local om = g("ps" .. i .. "_stop_min")
+						if oh ~= "" and om ~= "" then eh, em = oh, om end
+					end
+				end
+
+				local shn, smn, ehn, emn = tonumber(sh), tonumber(sm), tonumber(eh), tonumber(em)
+				if list ~= "" and shn and smn and ehn and emn then
+					local smin = shn * 60 + smn
+					local emin = ehn * 60 + emn
+					if smin ~= emin then
+						local mon_c  = g("ps" .. i .. "_month")
+						local mday_c = g("ps" .. i .. "_mdays")
+						local wday_c = g("ps" .. i .. "_days")
+						local matched = false
+						local win_day = ""
+						if smin < emin then
+							if now_min >= smin and now_min < emin and date_matches(mon_c, mday_c, wday_c, today) then
+								matched = true
+								win_day = string.format("%04d-%02d-%02d", today.year, today.month, today.day)
+							end
+						else
+							-- Cross-midnight window [smin, 1440) U [0, emin)
+							if now_min >= smin and date_matches(mon_c, mday_c, wday_c, today) then
+								matched = true
+								win_day = string.format("%04d-%02d-%02d", today.year, today.month, today.day)
+							elseif now_min < emin and date_matches(mon_c, mday_c, wday_c, yest) then
+								matched = true
+								win_day = string.format("%04d-%02d-%02d", yest.year, yest.month, yest.day)
+							end
+						end
+						if matched then
+							local rec = g("ps" .. i .. "_recover")
+							if rec == "" then rec = "1" end
+							local noa = g("ps" .. i .. "_noautoplay")
+							if noa == "" then noa = "1" end
+							local rep = g("ps" .. i .. "_repeat")
+							local win_key = string.format("%d_%s_%02d:%02d-%02d:%02d", i, win_day, shn, smn, ehn, emn)
+							io.write(string.format("%d|%s|%s|%s|%s|%s", i, win_key, rec, noa, rep, list))
+							return
+						end
+					end
+				end
+			end
+		end
+	' 2>/dev/null
 }
 
 run_slot() {
-	local i="$1"
-	local list noauto oldauto=""
+	local i="$1" reason="${2:-window}"
+	local list
 	list="$(cfg "ps${i}_list")"
 	[ -n "$list" ] || return 1
-	logger -t audiomix "scheduled playback $i: $list"
-	noauto="$(cfg "ps${i}_noautoplay")"
-	if [ "$noauto" = "1" ]; then
-		oldauto="$(uci -q get owntone.@owntone[0].autoplay)"
-		uci set owntone.@owntone[0].autoplay=0 2>/dev/null
-		uci commit owntone 2>/dev/null
-	fi
+	api_ready || return 1
+	# For local /mnt files/dirs/m3u, wait if OwnTone is currently scanning the DB
+	case "$list" in
+		http://*|https://*) ;;
+		*)
+			if ! library_ready; then
+				return 2
+			fi
+			;;
+	esac
+	logger -t owntone "playsched[$reason] slot=$i: $list"
 	stop_play
 	clear_queue
 	apply_play_mode "$i"
 	play_file "$list"
-	schedule_auto_stop "$i"
-	if [ "$noauto" = "1" ]; then
-		sleep 2
-		[ -n "$oldauto" ] && uci set owntone.@owntone[0].autoplay="$oldauto" 2>/dev/null
-		uci commit owntone 2>/dev/null
-	fi
+	return $?
 }
 
+if [ "$1" = "--is-active" ]; then
+	hit="$(eval_active_slot)"
+	if [ -n "$hit" ]; then
+		noa="$(printf '%s' "$hit" | cut -d'|' -f4)"
+		[ "$noa" = "1" ] && exit 0
+	fi
+	exit 1
+fi
+
 if [ "$1" = "--run-slot" ] && [ -n "$2" ]; then
-	run_slot "$2"
+	run_slot "$2" "manual_test"
 	exit 0
 fi
 
@@ -215,60 +315,114 @@ if [ "$1" = "--test" ] && [ -n "$2" ]; then
 	exit 0
 fi
 
-while :; do
-	check_auto_stop
-	cur_h=$(date +%H)
-	cur_m=$(date +%M)
-	now="${cur_h}:${cur_m}"
-	mon=$(date +%m | sed 's/^0//')
-	dom=$(date +%d | sed 's/^0//')
-	dow=$(date +%u)
-	for i in 1 2 3 4; do
-		en=$(cfg "ps${i}_en")
-		[ "$en" = "1" ] || continue
+CUR_SLOT=""
+CUR_WIN=""
+CUR_LIST=""
+CUR_PID=""
+STOP_TICKS=0
+rm -f "$ACTIVE_FILE"
 
-		h=$(cfg "ps${i}_hour")
-		m=$(cfg "ps${i}_min")
-		t=$(cfg "ps${i}_time")
-		if [ -z "$h" ] && [ -z "$m" ] && [ -n "$t" ]; then
-			h="${t%%:*}"
-			m="${t#*:}"
+while :; do
+	# If user saved new schedule config, force re-evaluation of active window
+	if [ -f "$RELOAD_FLAG" ]; then
+		rm -f "$RELOAD_FLAG"
+		CUR_WIN=""
+		CUR_LIST=""
+		STOP_TICKS=0
+	fi
+
+	hit="$(eval_active_slot)"
+	if [ -z "$hit" ]; then
+		# Left an active window -> stop playback cleanly
+		if [ -n "$CUR_SLOT" ]; then
+			logger -t owntone "playsched: 定时 $CUR_SLOT 时间段结束，自动停止播放"
+			stop_play
+			CUR_SLOT=""
+			CUR_WIN=""
+			CUR_LIST=""
+			CUR_PID=""
+			STOP_TICKS=0
+			rm -f "$ACTIVE_FILE"
 		fi
-		if [ -z "$h" ] && [ -z "$m" ] && [ -z "$t" ]; then
+		sleep 10
+		continue
+	fi
+
+	slot="$(printf '%s' "$hit" | cut -d'|' -f1)"
+	wkey="$(printf '%s' "$hit" | cut -d'|' -f2)"
+	rec="$(printf '%s' "$hit" | cut -d'|' -f3)"
+	rep="$(printf '%s' "$hit" | cut -d'|' -f5)"
+	list="$(printf '%s' "$hit" | cut -d'|' -f6-)"
+
+	echo "$slot" > "$ACTIVE_FILE"
+
+	if ! api_ready; then
+		# OwnTone is currently restarting or stopped; keep waiting to recover once it's back!
+		sleep 5
+		continue
+	fi
+
+	cur_pid="$(get_owntone_pid)"
+
+	# Case 1: Newly entered window (or router rebooted / config changed mid-window)
+	if [ "$wkey" != "$CUR_WIN" ] || [ "$list" != "$CUR_LIST" ]; then
+		if run_slot "$slot" "enter"; then
+			CUR_SLOT="$slot"
+			CUR_WIN="$wkey"
+			CUR_LIST="$list"
+			CUR_PID="$cur_pid"
+			STOP_TICKS=0
+		else
+			# Library still scanning or queue empty -> retry next tick!
+			CUR_SLOT="$slot"
+			sleep 5
 			continue
 		fi
-		case "$h" in
-			''|'*') ;;
-			*) [ "$h" = "$cur_h" ] || continue ;;
-		esac
-		case "$m" in
-			''|'*') ;;
-			*) [ "$m" = "$cur_m" ] || continue ;;
-		esac
+		sleep 10
+		continue
+	fi
 
-		month=$(cfg "ps${i}_month")
-		case "$month" in
-			''|'*') ;;
-			*) case ",$month," in *",$mon,"*) ;; *) continue ;; esac ;;
-		esac
+	# Case 2: Already inside active window — monitor crash/restart or unexpected stop
+	if [ "$rec" = "1" ]; then
+		if [ -n "$cur_pid" ] && [ -n "$CUR_PID" ] && [ "$cur_pid" != "$CUR_PID" ]; then
+			logger -t owntone "playsched: 检测到 OwnTone 进程重启 ($CUR_PID -> $cur_pid)，正在恢复定时 $slot 播放"
+			if run_slot "$slot" "crash_recover"; then
+				CUR_PID="$cur_pid"
+				STOP_TICKS=0
+			else
+				sleep 5
+				continue
+			fi
+		else
+			pstate="$(get_player_state)"
+			if [ "$pstate" = "play" ]; then
+				STOP_TICKS=0
+			elif [ "$pstate" = "pause" ]; then
+				# Respect manual pause by the user
+				STOP_TICKS=0
+			elif [ "$pstate" = "stop" ]; then
+				qcnt="$(queue_count)"
+				# Respect repeat=off natural finish if queue still has tracks (unless HTTP stream dropped)
+				need_rec=1
+				if [ "$rep" = "off" ] && [ "${qcnt:-0}" -gt 0 ] 2>/dev/null; then
+					case "$list" in
+						http://*|https://*) need_rec=1 ;;
+						*) need_rec=0 ;;
+					esac
+				fi
+				if [ "$need_rec" = "1" ]; then
+					STOP_TICKS=$((STOP_TICKS + 1))
+					if [ "$STOP_TICKS" -ge 2 ]; then
+						logger -t owntone "playsched: 定时 $slot 时间段内检测到播放中断 (state=stop, queue=${qcnt:-0})，自动恢复播放"
+						if run_slot "$slot" "stop_recover"; then
+							CUR_PID="$cur_pid"
+							STOP_TICKS=0
+						fi
+					fi
+				fi
+			fi
+		fi
+	fi
 
-		mdays=$(cfg "ps${i}_mdays")
-		case "$mdays" in
-			''|'*') ;;
-			*) case ",$mdays," in *",$dom,"*) ;; *) continue ;; esac ;;
-		esac
-
-		days=$(cfg "ps${i}_days")
-		case "$days" in
-			''|'*') ;;
-			*) case ",$days," in *",$dow,"*) ;; *) continue ;; esac ;;
-		esac
-
-		marker="$state.$i"
-		last=$(cat "$marker" 2>/dev/null)
-		[ "$last" = "$(date +%F) $now" ] && continue
-		echo "$(date +%F) $now" > "$marker"
-		run_slot "$i"
-	done
 	sleep 10
 done

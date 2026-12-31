@@ -13,6 +13,7 @@
 .ps-tbl tr:last-child td { border-bottom: none; }
 .ps-tbl tr.ps-tr-err { background: #fff5f5; }
 .ps-tbl tr.ps-tr-off td { color: #888; }
+.ps-tbl tr.ps-tr-active { background: #f2fbf5; }
 .ps-badge {
   display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 11px;
   background: #eef4ff; color: #0b5ed7; border: 1px solid #cfe0fc; white-space: nowrap; margin-right: 4px;
@@ -41,7 +42,7 @@
 }
 .ps-modal-mask.ps-top { z-index: 10010; }
 .ps-modal {
-  background: #fff; border-radius: 6px; width: 620px; max-width: 94vw; max-height: 90vh;
+  background: #fff; border-radius: 6px; width: 630px; max-width: 94vw; max-height: 90vh;
   box-shadow: 0 10px 32px rgba(0,0,0,0.28); overflow: hidden;
   display: flex; flex-direction: column; font-size: 13px; color: #333;
 }
@@ -88,16 +89,16 @@
 </style>
 
 <div style="margin:4px 0 10px 0;padding:8px 10px;border:1px solid #cfe3f7;background:#f6fbff;border-radius:4px;font-size:12px;color:#555;line-height:1.7;">
-  <b>定时播放任务</b>：支持设置<b>开始时间</b>、<b>退出播放（定时长或指定时刻自动停止）</b>、<b>播放模式（顺序/随机、列表/单曲循环）</b>及<b>播放内容（本地文件/目录或 HTTP 流）</b>。点击每行右侧「<b>设置</b>」在弹窗中配置，自带冲突检测。
+  <b>时间段定时播放策略</b>：为每个任务设定<b>生效日期</b>与<b>播放时间段（开始 ～ 结束，支持跨午夜）</b>。在时间段内若播放器崩溃重启、意外中断或路由器重启，系统会自动恢复播放指定曲目/歌单；到达结束时刻自动停止。支持首尾无缝衔接（如 08:00~12:00 接 12:00~18:00），重叠时间段自动冲突拦截。
 </div>
 
 <table class="ps-tbl">
   <thead>
     <tr>
-      <th style="width:76px;">任务</th>
-      <th style="width:145px;">开始时间</th>
-      <th style="width:118px;">退出播放</th>
-      <th style="width:175px;">播放模式</th>
+      <th style="width:105px;">任务</th>
+      <th style="width:100px;">生效日期</th>
+      <th style="width:155px;">播放时间段</th>
+      <th style="width:205px;">播放模式与守护</th>
       <th>播放内容</th>
       <th style="width:114px;text-align:right;">操作</th>
     </tr>
@@ -121,50 +122,43 @@
     <div class="ps-modal-bd">
       <div class="ps-line" style="margin-top:0;margin-bottom:10px;">
         <label style="display:flex;align-items:center;gap:6px;font-weight:600;">
-          <input type="checkbox" id="pe_en" onchange="psModalValidate()" /> 启用此定时任务
+          <input type="checkbox" id="pe_en" onchange="psModalValidate()" /> 启用此时间段任务
         </label>
       </div>
 
       <div class="ps-grp">
-        <div class="ps-grp-title">1. 开始时间（选「全部」表示不限，「日」与「星期」互斥）</div>
+        <div class="ps-grp-title">1. 生效日期（选「全部」表示不限，「日」与「星期」互斥）</div>
         <div class="ps-line">
           <span style="color:#666;font-size:12px;">月</span><select class="ps-sel" id="pe_month" onchange="psModalValidate()"></select>
           <span style="color:#666;font-size:12px;">日</span><select class="ps-sel" id="pe_mdays" onchange="psModalValidate()"></select>
           <span style="color:#666;font-size:12px;">星期</span><select class="ps-sel" id="pe_days" onchange="psModalValidate()"></select>
-          <span style="color:#666;font-size:12px;">时</span><select class="ps-sel" id="pe_hour" onchange="psModalValidate()"></select>
-          <span style="color:#666;font-size:12px;">分</span><select class="ps-sel" id="pe_min" onchange="psModalValidate()"></select>
         </div>
       </div>
 
       <div class="ps-grp">
-        <div class="ps-grp-title">2. 退出播放（自动停止）</div>
+        <div class="ps-grp-title">2. 播放时间段（到开始时刻启动，时间段内守护续播，到结束时刻自动停止）</div>
         <div class="ps-line">
-          <span class="ps-lbl">退出方式</span>
-          <select class="ps-sel" id="pe_stop_mode" onchange="psToggleStopFields();psModalValidate();">
-            <option value="">不自动退出（一直播放）</option>
-            <option value="duration">按播放时长退出（多少分钟后停止）</option>
-            <option value="at_time">按指定时刻退出（到点停止，支持跨午夜）</option>
-          </select>
+          <span class="ps-lbl">开始时刻</span>
+          <select class="ps-sel" id="pe_hour" onchange="psModalValidate()"></select> :
+          <select class="ps-sel" id="pe_min" onchange="psModalValidate()"></select>
+          <span style="margin:0 4px;font-weight:600;color:#444;">至</span>
+          <span class="ps-lbl" style="min-width:auto;">结束时刻</span>
+          <select class="ps-sel" id="pe_end_hour" onchange="psModalValidate()"></select> :
+          <select class="ps-sel" id="pe_end_min" onchange="psModalValidate()"></select>
+          <span id="pe_span_hint" style="font-size:12px;color:#0b5ed7;"></span>
         </div>
-        <div class="ps-line" id="pe_stop_dur_row" style="display:none;">
-          <span class="ps-lbl">播放时长</span>
-          <input type="number" id="pe_stop_mins" min="1" max="1440" style="width:82px;height:26px;" oninput="psModalValidate()" />
-          <span style="font-size:12px;color:#555;">分钟后停止</span>
-          <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetDur(30)">30分</button>
-          <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetDur(60)">1小时</button>
-          <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetDur(90)">90分</button>
-          <button type="button" class="cbi-button" style="padding:1px 6px;font-size:11px;" onclick="psSetDur(120)">2小时</button>
-        </div>
-        <div class="ps-line" id="pe_stop_at_row" style="display:none;">
-          <span class="ps-lbl">停止时刻</span>
-          <select class="ps-sel" id="pe_stop_hour" onchange="psModalValidate()"></select> :
-          <select class="ps-sel" id="pe_stop_min" onchange="psModalValidate()"></select>
-          <span style="font-size:12px;color:#777;">（若早于开始时刻则次日该时刻自动停止）</span>
+        <div class="ps-line" style="margin-top:8px;">
+          <span class="ps-lbl">快捷时长</span>
+          <button type="button" class="cbi-button" style="padding:1px 7px;font-size:11px;" onclick="psAddDur(30)">+30分</button>
+          <button type="button" class="cbi-button" style="padding:1px 7px;font-size:11px;" onclick="psAddDur(60)">+1小时</button>
+          <button type="button" class="cbi-button" style="padding:1px 7px;font-size:11px;" onclick="psAddDur(120)">+2小时</button>
+          <button type="button" class="cbi-button" style="padding:1px 7px;font-size:11px;" onclick="psAddDur(240)">+4小时</button>
+          <button type="button" class="cbi-button" style="padding:1px 7px;font-size:11px;" onclick="psSetAllDay()">全天 (00:00~23:59)</button>
         </div>
       </div>
 
       <div class="ps-grp">
-        <div class="ps-grp-title">3. 播放模式</div>
+        <div class="ps-grp-title">3. 播放模式与防崩溃守护</div>
         <div class="ps-line">
           <span class="ps-lbl">播放顺序</span>
           <select class="ps-sel" id="pe_shuffle">
@@ -174,21 +168,26 @@
           </select>
           <span class="ps-lbl" style="margin-left:10px;">循环模式</span>
           <select class="ps-sel" id="pe_repeat">
-            <option value="">保持当前设置</option>
-            <option value="all">列表循环</option>
+            <option value="all">列表循环（推荐）</option>
             <option value="single">单曲循环</option>
             <option value="off">不循环（播完停止）</option>
+            <option value="">保持当前设置</option>
           </select>
         </div>
         <div class="ps-line">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#1a7f37;font-weight:600;">
+            <input type="checkbox" id="pe_recover" /> 崩溃/重启自动恢复（时间段内若播放器重启或意外中断，自动继续播放；手动暂停不打断）
+          </label>
+        </div>
+        <div class="ps-line">
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#444;">
-            <input type="checkbox" id="pe_noauto" /> 暂停自动播放音乐库（防止定时内容被默认自动播放覆盖）
+            <input type="checkbox" id="pe_noauto" /> 暂停自动播放音乐库（时间段内跳过默认全库自动播放，避免覆盖指定曲目）
           </label>
         </div>
       </div>
 
       <div class="ps-grp" style="margin-bottom:4px;">
-        <div class="ps-grp-title">4. 播放内容（本地文件 / 目录 或 HTTP 流）</div>
+        <div class="ps-grp-title">4. 播放内容（本地曲目 / 目录 / .m3u 歌单 或 HTTP 流）</div>
         <div class="ps-line">
           <input type="text" id="pe_list" placeholder="/mnt/... 或 http://..." oninput="psModalValidate()" style="flex:1 1 260px;min-width:200px;width:auto !important;max-width:none !important;height:28px;border:1px solid #ccc;border-radius:3px;box-sizing:border-box;padding:0 8px;" />
           <button type="button" class="cbi-button" style="flex:0 0 auto;height:28px;padding:0 10px;" onclick="psBrowseOpen()">浏览</button>
@@ -237,28 +236,46 @@
   function pad2(n){return (n<10?'0':'')+n;}
   function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   function normStar(v){v=(v===undefined||v===null)?'':String(v).trim();return v==='*'?'':v;}
-  function overlap(a,b){return a===''||b===''||a===b;}
+  function overlapVal(a,b){return a===''||b===''||a===b;}
+  function shiftWday(w,d){ if(!w) return ''; var n=Number(w); return String(((n-1+d)%7)+1); }
+  function shiftMday(m,d){ if(!m) return ''; var n=Number(m); return d===0?String(n):String((n%31)+1); }
+  function timeSegs(smin,emin){
+    return (smin<emin) ? [[smin,emin,0]] : [[smin,1440,0],[0,emin,1]];
+  }
+  function windowsOverlap(a,b){
+    var sa=timeSegs(a.smin,a.emin), sb=timeSegs(b.smin,b.emin);
+    for(var i=0;i<sa.length;i++){
+      for(var j=0;j<sb.length;j++){
+        if(sa[i][0]<sb[j][1] && sb[j][0]<sa[i][1]){
+          var monOk=overlapVal(a.month,b.month);
+          var wdayOk=overlapVal(shiftWday(a.days,sa[i][2]),shiftWday(b.days,sb[j][2]));
+          var mdayOk=(sa[i][2]===sb[j][2])?overlapVal(a.mdays,b.mdays):overlapVal(shiftMday(a.mdays,sa[i][2]),shiftMday(b.mdays,sb[j][2]));
+          if(monOk && wdayOk && mdayOk) return true;
+        }
+      }
+    }
+    return false;
+  }
 
   function fillSelect(id, optsHtml){ var e=document.getElementById(id); if(e) e.innerHTML=optsHtml; }
   var sMon='<option value="">全部</option>'; for(var m=1;m<=12;m++) sMon+='<option value="'+m+'">'+m+'月</option>';
   var sDay='<option value="">全部</option>'; for(var d=1;d<=31;d++) sDay+='<option value="'+d+'">'+d+'日</option>';
   var sWdy='<option value="">全部</option>'; for(var w=1;w<=7;w++) sWdy+='<option value="'+w+'">'+DAYS[w-1]+'</option>';
-  var sHrAll='<option value="">全部</option>', sHr='';
-  for(var h=0;h<24;h++){ var o='<option value="'+pad2(h)+'">'+pad2(h)+'时</option>'; sHrAll+=o; sHr+=o; }
-  var sMnAll='<option value="">全部</option>', sMn='';
-  for(var mi=0;mi<60;mi++){ var o2='<option value="'+pad2(mi)+'">'+pad2(mi)+'分</option>'; sMnAll+=o2; sMn+=o2; }
+  var sHr=''; for(var h=0;h<24;h++) sHr+='<option value="'+pad2(h)+'">'+pad2(h)+'时</option>';
+  var sMn=''; for(var mi=0;mi<60;mi++) sMn+='<option value="'+pad2(mi)+'">'+pad2(mi)+'分</option>';
   fillSelect('pe_month', sMon);
   fillSelect('pe_mdays', sDay);
   fillSelect('pe_days',  sWdy);
-  fillSelect('pe_hour',  sHrAll);
-  fillSelect('pe_min',   sMnAll);
-  fillSelect('pe_stop_hour', sHr);
-  fillSelect('pe_stop_min',  sMn);
+  fillSelect('pe_hour',  sHr);
+  fillSelect('pe_min',   sMn);
+  fillSelect('pe_end_hour', sHr);
+  fillSelect('pe_end_min',  sMn);
 
   var INIT=__INIT__;
+  var ACTIVE_SLOT = Number(INIT.active_slot || 0);
   var SLOTS={};
   for(var k=1;k<=4;k++){
-    SLOTS[k]={i:k,en:false,month:'',mdays:'',days:'',hour:'',min:'',stop_mode:'',stop_mins:'60',stop_hour:'23',stop_min:'00',shuffle:'',repeat_m:'',list:'',noauto:true};
+    SLOTS[k]={i:k,en:false,month:'',mdays:'',days:'',hour:'08',min:'00',end_hour:'12',end_min:'00',shuffle:'',repeat_m:'all',recover:true,list:'',noauto:true};
   }
   (INIT.slots||[]).forEach(function(x){
     var i=x.i; if(!SLOTS[i]) return;
@@ -267,6 +284,10 @@
       var parts=x.time.split(':');
       hh=normStar(parts[0]); mm=normStar(parts[1]);
     }
+    if(!hh) hh='08';
+    if(!mm) mm='00';
+    var ehh=normStar(x.end_hour)||'23';
+    var emm=normStar(x.end_min)||'00';
     var md=normStar((x.mdays||'').split(',')[0]);
     var wdArr=(x.days||'').split(',').filter(function(z){return z.trim()!=='';});
     var wd=(wdArr.length===1)?normStar(wdArr[0]):'';
@@ -276,31 +297,32 @@
       month: normStar(x.month),
       mdays: md,
       days: wd,
-      hour: hh,
-      min: mm,
-      stop_mode: x.stop_mode||'',
-      stop_mins: x.stop_mins||'60',
-      stop_hour: x.stop_hour||'23',
-      stop_min:  x.stop_min||'00',
-      shuffle:   x.shuffle||'',
-      repeat_m:  x.repeat_m||'',
-      list:      (x.list||'').trim(),
-      noauto:    x.noauto!=='0'
+      hour: pad2(Number(hh)||0),
+      min:  pad2(Number(mm)||0),
+      end_hour: pad2(Number(ehh)||0),
+      end_min:  pad2(Number(emm)||0),
+      shuffle:  x.shuffle||'',
+      repeat_m: (x.repeat_m!==undefined)?x.repeat_m:'all',
+      recover:  x.recover!=='0',
+      list:     (x.list||'').trim(),
+      noauto:   x.noauto!=='0'
     };
   });
+
+  function slotMins(s){
+    var smin = Number(s.hour)*60 + Number(s.min);
+    var emin = Number(s.end_hour)*60 + Number(s.end_min);
+    return {smin:smin, emin:emin};
+  }
 
   function validateSlots(slotMap){
     var errs=[], warns=[], enabled=[], badRows={};
     for(var i=1;i<=4;i++){
       var s=slotMap[i]; if(!s||!s.en) continue;
-      if(s.month==='' && s.mdays==='' && s.days==='' && s.hour==='' && s.min===''){
-        errs.push('定时 '+i+'：月 / 日 / 星期 / 时 / 分 不能全为「全部」，请至少指定具体的「时」或「分」。');
+      var tm=slotMins(s);
+      if(tm.smin===tm.emin){
+        errs.push('定时 '+i+'：结束时刻不能与开始时刻相同。');
         badRows[i]=true;
-      } else if(s.hour==='' && s.min===''){
-        errs.push('定时 '+i+'：「时」和「分」不能同时为「全部」（否则会每分钟重复触发）。');
-        badRows[i]=true;
-      } else if(s.hour!=='' && s.min===''){
-        warns.push('定时 '+i+'：「分」为「全部」，将在 '+s.hour+':00 ~ '+s.hour+':59 每分钟触发一次，建议指定具体分钟。');
       }
       if(s.mdays!=='' && s.days!==''){
         errs.push('定时 '+i+'：「日」('+s.mdays+'日) 与「星期」('+DAYS[Number(s.days)-1]+') 互斥，请将其中一项设为「全部」。');
@@ -313,21 +335,6 @@
           badRows[i]=true;
         }
       }
-      if(s.stop_mode==='duration'){
-        var dm=Number(s.stop_mins);
-        if(!dm || dm<1 || dm>1440){
-          errs.push('定时 '+i+'：退出播放时长须在 1 ~ 1440 分钟之间。');
-          badRows[i]=true;
-        }
-      } else if(s.stop_mode==='at_time'){
-        if(!s.stop_hour || !s.stop_min){
-          errs.push('定时 '+i+'：请选择完整的退出播放时刻。');
-          badRows[i]=true;
-        } else if(s.hour!=='' && s.min!=='' && s.hour===s.stop_hour && s.min===s.stop_min){
-          errs.push('定时 '+i+'：退出时刻不能与开始时刻完全相同。');
-          badRows[i]=true;
-        }
-      }
       if(!s.list){
         errs.push('定时 '+i+'：已启用但「播放内容」为空，请选择本地文件/目录或输入 http(s):// 地址。');
         badRows[i]=true;
@@ -335,36 +342,32 @@
         errs.push('定时 '+i+'：「播放内容」须以 /mnt 开头或为 http:// / https:// 地址。');
         badRows[i]=true;
       }
+      var curObj={i:i, month:s.month, mdays:s.mdays, days:s.days, smin:tm.smin, emin:tm.emin,
+        label: s.hour+':'+s.min+'~'+s.end_hour+':'+s.end_min};
       for(var p=0;p<enabled.length;p++){
         var pr=enabled[p];
-        if(overlap(pr.month,s.month) && overlap(pr.mdays,s.mdays) && overlap(pr.days,s.days)
-           && overlap(pr.hour,s.hour) && overlap(pr.min,s.min)){
-          errs.push('定时 '+pr.i+' 与 定时 '+i+' 存在同一时刻触发冲突，请错开时间或日期。');
+        if(windowsOverlap(pr, curObj)){
+          errs.push('定时 '+pr.i+' ('+pr.label+') 与 定时 '+i+' ('+curObj.label+') 存在时间段重叠冲突，请错开时间或日期。');
           badRows[pr.i]=true; badRows[i]=true;
         }
       }
-      enabled.push(s);
+      enabled.push(curObj);
     }
     return {errs:errs, warns:warns, badRows:badRows};
   }
 
-  function fmtStart(s){
+  function fmtDate(s){
     var dp=[];
     if(s.month) dp.push(s.month+'月');
     if(s.mdays) dp.push(s.mdays+'日');
     if(s.days)  dp.push(DAYS[Number(s.days)-1]);
-    var dStr=dp.length?dp.join(''):'每天';
-    var tStr='';
-    if(s.hour==='' && s.min==='') tStr='未设置时间';
-    else if(s.hour==='') tStr='每小时 :'+s.min;
-    else if(s.min==='')  tStr=s.hour+':每分';
-    else tStr=s.hour+':'+s.min;
-    return dStr+' '+tStr;
+    return dp.length?dp.join(''):'每天';
   }
-  function fmtStop(s){
-    if(s.stop_mode==='duration') return '<span class="ps-badge ps-badge-warn">'+esc(s.stop_mins)+' 分钟后停止</span>';
-    if(s.stop_mode==='at_time')  return '<span class="ps-badge ps-badge-warn">'+esc(s.stop_hour)+':'+esc(s.stop_min)+' 停止</span>';
-    return '<span class="ps-badge ps-badge-gray">不自动退出</span>';
+  function fmtWindow(s){
+    var tm=slotMins(s);
+    var cross = (tm.emin < tm.smin);
+    var txt = s.hour+':'+s.min+' ~ '+(cross?'次日 ':'')+s.end_hour+':'+s.end_min;
+    return cross ? ('<strong>'+esc(txt)+'</strong>') : ('<strong>'+esc(txt)+'</strong>');
   }
   function fmtMode(s){
     var tags=[];
@@ -373,7 +376,8 @@
     if(s.repeat_m==='all') tags.push('<span class="ps-badge">列表循环</span>');
     else if(s.repeat_m==='single') tags.push('<span class="ps-badge">单曲循环</span>');
     else if(s.repeat_m==='off') tags.push('<span class="ps-badge">播完停止</span>');
-    if(s.noauto) tags.push('<span class="ps-badge ps-badge-green">暂停自动播</span>');
+    if(s.recover) tags.push('<span class="ps-badge ps-badge-green">断播恢复</span>');
+    if(s.noauto) tags.push('<span class="ps-badge ps-badge-warn">暂停自动播</span>');
     return tags.length ? tags.join('') : '<span class="ps-badge ps-badge-gray">默认模式</span>';
   }
 
@@ -383,11 +387,12 @@
     var html='';
     for(var i=1;i<=4;i++){
       var s=SLOTS[i];
-      var cls=(chk.badRows[i]?'ps-tr-err':(!s.en?'ps-tr-off':''));
+      var isAct = (s.en && ACTIVE_SLOT === i);
+      var cls=(chk.badRows[i]?'ps-tr-err':(isAct?'ps-tr-active':(!s.en?'ps-tr-off':'')));
       html+='<tr class="'+cls+'">';
-      html+='<td><label style="display:flex;align-items:center;gap:5px;font-weight:600;cursor:pointer;"><input type="checkbox" '+(s.en?'checked':'')+' onchange="psToggleSlot('+i+',this.checked)" /> 定时 '+i+'</label></td>';
-      html+='<td><strong>'+esc(fmtStart(s))+'</strong></td>';
-      html+='<td>'+fmtStop(s)+'</td>';
+      html+='<td><label style="display:flex;align-items:center;gap:5px;font-weight:600;cursor:pointer;"><input type="checkbox" '+(s.en?'checked':'')+' onchange="psToggleSlot('+i+',this.checked)" /> 定时 '+i+(isAct?' <span class="ps-badge ps-badge-green">生效中</span>':'')+'</label></td>';
+      html+='<td>'+esc(fmtDate(s))+'</td>';
+      html+='<td>'+fmtWindow(s)+'</td>';
       html+='<td>'+fmtMode(s)+'</td>';
       html+='<td><div class="ps-path-cell" title="'+esc(s.list)+'">'+(s.list?esc(s.list):'<span style="color:#aaa;">（未设置播放内容）</span>')+'</div></td>';
       html+='<td style="text-align:right;white-space:nowrap;">'
@@ -401,7 +406,7 @@
     if(eb){
       if(chk.errs.length>0){
         eb.style.display='block';
-        eb.innerHTML='<b>检测到设置冲突：</b><br>'+chk.errs.map(function(x){return '• '+esc(x);}).join('<br>');
+        eb.innerHTML='<b>检测到时间段冲突：</b><br>'+chk.errs.map(function(x){return '• '+esc(x);}).join('<br>');
       } else {
         eb.style.display='none'; eb.innerHTML='';
       }
@@ -414,15 +419,30 @@
   };
 
   var editIdx=1;
-  window.psToggleStopFields=function(){
-    var m=document.getElementById('pe_stop_mode').value;
-    document.getElementById('pe_stop_dur_row').style.display=(m==='duration')?'flex':'none';
-    document.getElementById('pe_stop_at_row').style.display=(m==='at_time')?'flex':'none';
-  };
-  window.psSetDur=function(mins){
-    document.getElementById('pe_stop_mins').value=String(mins);
+  window.psAddDur=function(mins){
+    var sh=Number(document.getElementById('pe_hour').value)||0;
+    var sm=Number(document.getElementById('pe_min').value)||0;
+    var tot=(sh*60+sm+mins)%1440;
+    document.getElementById('pe_end_hour').value=pad2(Math.floor(tot/60));
+    document.getElementById('pe_end_min').value=pad2(tot%60);
     psModalValidate();
   };
+  window.psSetAllDay=function(){
+    document.getElementById('pe_hour').value='00';
+    document.getElementById('pe_min').value='00';
+    document.getElementById('pe_end_hour').value='23';
+    document.getElementById('pe_end_min').value='59';
+    psModalValidate();
+  };
+  function updateSpanHint(s){
+    var el=document.getElementById('pe_span_hint'); if(!el) return;
+    var tm=slotMins(s);
+    if(tm.smin===tm.emin){ el.textContent=''; return; }
+    var diff=(tm.emin>tm.smin)?(tm.emin-tm.smin):(1440-tm.smin+tm.emin);
+    var hh=Math.floor(diff/60), mm=diff%60;
+    var ds=(hh>0?(hh+'小时'):'')+(mm>0?(mm+'分'):'');
+    el.textContent=(tm.emin<tm.smin)?('（跨午夜，共 '+ds+'）'):('（共 '+ds+'）');
+  }
   function readModalSlot(){
     return {
       i: editIdx,
@@ -432,19 +452,20 @@
       days:  document.getElementById('pe_days').value,
       hour:  document.getElementById('pe_hour').value,
       min:   document.getElementById('pe_min').value,
-      stop_mode: document.getElementById('pe_stop_mode').value,
-      stop_mins: (document.getElementById('pe_stop_mins').value||'').trim(),
-      stop_hour: document.getElementById('pe_stop_hour').value,
-      stop_min:  document.getElementById('pe_stop_min').value,
-      shuffle:   document.getElementById('pe_shuffle').value,
-      repeat_m:  document.getElementById('pe_repeat').value,
-      list:      (document.getElementById('pe_list').value||'').trim(),
-      noauto:    document.getElementById('pe_noauto').checked
+      end_hour: document.getElementById('pe_end_hour').value,
+      end_min:  document.getElementById('pe_end_min').value,
+      shuffle:  document.getElementById('pe_shuffle').value,
+      repeat_m: document.getElementById('pe_repeat').value,
+      recover:  document.getElementById('pe_recover').checked,
+      list:     (document.getElementById('pe_list').value||'').trim(),
+      noauto:   document.getElementById('pe_noauto').checked
     };
   }
   window.psModalValidate=function(){
+    var cur=readModalSlot();
+    updateSpanHint(cur);
     var copy={1:SLOTS[1],2:SLOTS[2],3:SLOTS[3],4:SLOTS[4]};
-    copy[editIdx]=readModalSlot();
+    copy[editIdx]=cur;
     var chk=validateSlots(copy);
     var eb=document.getElementById('pe_err_box');
     var wb=document.getElementById('pe_warn_box');
@@ -461,22 +482,20 @@
   window.psEditOpen=function(i){
     editIdx=i;
     var s=SLOTS[i];
-    document.getElementById('ps_edit_title').textContent='定时 '+i+' 详细设置';
+    document.getElementById('ps_edit_title').textContent='定时 '+i+' 时间段详细设置';
     document.getElementById('pe_en').checked=!!s.en;
     document.getElementById('pe_month').value=s.month||'';
     document.getElementById('pe_mdays').value=s.mdays||'';
     document.getElementById('pe_days').value=s.days||'';
-    document.getElementById('pe_hour').value=s.hour||'';
-    document.getElementById('pe_min').value=s.min||'';
-    document.getElementById('pe_stop_mode').value=s.stop_mode||'';
-    document.getElementById('pe_stop_mins').value=s.stop_mins||'60';
-    document.getElementById('pe_stop_hour').value=s.stop_hour||'23';
-    document.getElementById('pe_stop_min').value=s.stop_min||'00';
+    document.getElementById('pe_hour').value=s.hour||'08';
+    document.getElementById('pe_min').value=s.min||'00';
+    document.getElementById('pe_end_hour').value=s.end_hour||'12';
+    document.getElementById('pe_end_min').value=s.end_min||'00';
     document.getElementById('pe_shuffle').value=s.shuffle||'';
-    document.getElementById('pe_repeat').value=s.repeat_m||'';
+    document.getElementById('pe_repeat').value=(s.repeat_m!==undefined)?s.repeat_m:'all';
+    document.getElementById('pe_recover').checked=(s.recover!==false);
     document.getElementById('pe_list').value=s.list||'';
     document.getElementById('pe_noauto').checked=!!s.noauto;
-    psToggleStopFields();
     psModalValidate();
     document.getElementById('ps_edit_mask').style.display='flex';
   };
@@ -486,7 +505,6 @@
   window.psEditConfirm=function(){
     var chk=psModalValidate();
     if(chk.errs.length>0) return;
-    if(chk.warns.length>0 && !window.confirm(chk.warns.join('\n')+'\n\n确认按此设置保存吗？')) return;
     SLOTS[editIdx]=readModalSlot();
     psEditClose();
     renderTable();
@@ -501,7 +519,6 @@
       renderTable();
       return;
     }
-    if(!skipWarn && chk.warns.length>0 && !window.confirm(chk.warns.join('\n')+'\n\n仍要继续应用吗？')) return;
     var p={};
     for(var i=1;i<=4;i++){
       var s=SLOTS[i];
@@ -511,13 +528,15 @@
       p['ps'+i+'_days']=s.days;
       p['ps'+i+'_hour']=s.hour;
       p['ps'+i+'_min']=s.min;
-      p['ps'+i+'_time']=(s.hour!==''||s.min!=='')?((s.hour||'*')+':'+(s.min||'*')):'';
-      p['ps'+i+'_stop_mode']=s.stop_mode;
-      p['ps'+i+'_stop_mins']=s.stop_mins;
-      p['ps'+i+'_stop_hour']=s.stop_hour;
-      p['ps'+i+'_stop_min']=s.stop_min;
+      p['ps'+i+'_time']=s.hour+':'+s.min;
+      p['ps'+i+'_end_hour']=s.end_hour;
+      p['ps'+i+'_end_min']=s.end_min;
+      p['ps'+i+'_stop_mode']='at_time';
+      p['ps'+i+'_stop_hour']=s.end_hour;
+      p['ps'+i+'_stop_min']=s.end_min;
       p['ps'+i+'_shuffle']=s.shuffle;
       p['ps'+i+'_repeat']=s.repeat_m;
+      p['ps'+i+'_recover']=s.recover?'1':'0';
       p['ps'+i+'_list']=s.list;
       p['ps'+i+'_noautoplay']=s.noauto?'1':'0';
     }
@@ -530,7 +549,7 @@
       if(x.readyState!==4) return;
       var r=null; try{r=JSON.parse(x.responseText);}catch(e){}
       if(x.status===200 && r && r.ok){
-        if(st){ st.style.color='#1a7f37'; st.textContent='已保存并生效'; }
+        if(st){ st.style.color='#1a7f37'; st.textContent='已保存并立即生效（时间段守护进程已热重载）'; }
       } else {
         if(st){ st.style.color='#c92a2a'; st.textContent=(r&&r.error)?r.error:'保存失败'; }
       }
@@ -547,7 +566,7 @@
     x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
     x.onreadystatechange=function(){
       if(x.readyState!==4) return;
-      if(st){ st.style.color='#1a7f37'; st.textContent='已触发 定时 '+i+' 试播（含所选播放模式与退出计划）'; }
+      if(st){ st.style.color='#1a7f37'; st.textContent='已触发 定时 '+i+' 试播（含所选播放模式）'; }
     };
     x.send('slot='+encodeURIComponent(i));
   };

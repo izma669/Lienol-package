@@ -132,6 +132,12 @@ autoplay_library() {
         # 阶段3：稍微等一下数据库写入空闲（延长到 10 秒，等 vacuum 彻底结束）
     sleep 10
 
+    # 若当前处于「暂停自动播放」的定时时间段内，交由定时时间段引擎接管，不覆盖队列
+    if [ -x /usr/bin/owntone-playsched.sh ] && /usr/bin/owntone-playsched.sh --is-active; then
+        logger -t owntone "autoplay: 当前处于定时播放时间段内，跳过默认全库自动播放"
+        return 0
+    fi
+
     # 1. 先清空队列（减轻单次请求压力）
     local k=0
     while [ $k -lt 4 ]; do

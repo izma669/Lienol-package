@@ -613,28 +613,49 @@ function plsched.cfgvalue(self, section)
 		return v
 	end
 	local jsonc = require("luci.jsonc")
+	local active_slot = 0
+	local af = io.open("/var/run/owntone-playsched.active", "r")
+	if af then
+		active_slot = tonumber((af:read("*a") or ""):match("(%d+)")) or 0
+		af:close()
+	end
 	local slots = {}
 	for i = 1, 4 do
+		local eh = g("ps" .. i .. "_end_hour", "")
+		local em = g("ps" .. i .. "_end_min", "")
+		if eh == "" or em == "" then
+			local smode = g("ps" .. i .. "_stop_mode", "")
+			local sh = tonumber(g("ps" .. i .. "_hour", ""))
+			local sm = tonumber(g("ps" .. i .. "_min", ""))
+			if smode == "duration" and sh and sm then
+				local dm = tonumber(g("ps" .. i .. "_stop_mins", "60")) or 60
+				local tot = (sh * 60 + sm + dm) % 1440
+				eh = string.format("%02d", math.floor(tot / 60))
+				em = string.format("%02d", tot % 60)
+			else
+				eh = g("ps" .. i .. "_stop_hour", "23")
+				em = g("ps" .. i .. "_stop_min", "00")
+			end
+		end
 		slots[#slots + 1] = {
 			i         = i,
 			en        = g("ps" .. i .. "_en", "0"),
 			month     = g("ps" .. i .. "_month", ""),
 			mdays     = g("ps" .. i .. "_mdays", ""),
 			days      = g("ps" .. i .. "_days", ""),
-			hour      = g("ps" .. i .. "_hour", ""),
-			min       = g("ps" .. i .. "_min", ""),
+			hour      = g("ps" .. i .. "_hour", "08"),
+			min       = g("ps" .. i .. "_min", "00"),
 			time      = g("ps" .. i .. "_time", ""),
-			stop_mode = g("ps" .. i .. "_stop_mode", ""),
-			stop_mins = g("ps" .. i .. "_stop_mins", "60"),
-			stop_hour = g("ps" .. i .. "_stop_hour", "23"),
-			stop_min  = g("ps" .. i .. "_stop_min", "00"),
+			end_hour  = eh,
+			end_min   = em,
 			shuffle   = g("ps" .. i .. "_shuffle", ""),
-			repeat_m  = g("ps" .. i .. "_repeat", ""),
+			repeat_m  = g("ps" .. i .. "_repeat", "all"),
+			recover   = g("ps" .. i .. "_recover", "1"),
 			list      = g("ps" .. i .. "_list", ""),
 			noauto    = g("ps" .. i .. "_noautoplay", "1")
 		}
 	end
-	local init = jsonc.stringify({ slots = slots })
+	local init = jsonc.stringify({ slots = slots, active_slot = active_slot })
 	return (html:gsub("__INIT__", function() return init end))
 end
 
